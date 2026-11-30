@@ -134,12 +134,48 @@
 .workload-table td small { color: #7d899e; font-size: 10px; }
 .workload-badge { font-size: 10px; }
 
+/* Reading aids: make the capacity scale and next steps explicit. */
+.workload-toolbar-hint { flex: 0 0 100%; max-width: 760px; margin: -2px 0 0 auto; color: #7b8499; font-size: 11px; line-height: 1.5; text-align: right; }
+.workload-guide { display: flex; align-items: flex-start; gap: 11px; padding: 14px 16px; border: 1px solid #e3e2f4; border-radius: 13px; background: linear-gradient(105deg, #f8f7ff, #fff 76%); }
+.workload-guide-icon { display: grid; flex: none; width: 25px; height: 25px; place-items: center; border-radius: 8px; background: #eae8ff; color: #5e55cc; font-family: Georgia, serif; font-size: 15px; font-weight: 700; }
+.workload-guide p { display: grid; gap: 3px; margin: 0; }
+.workload-guide strong { color: #373d54; font-size: 11px; }
+.workload-guide p span { color: #727c93; font-size: 11px; line-height: 1.55; }
+.workload-heatmap { min-width: 0; }
+.workload-name { transition: background-color .14s ease; }
+.workload-name:hover, .workload-name:focus-visible { background: #f4f2ff; }
+.workload-name:focus-visible { position: relative; z-index: 1; outline-offset: -3px; }
+.workload-legend { padding: 2px 2px 6px; gap: 9px 17px; }
+.workload-legend span { padding: 6px 9px; border: 1px solid #e8eaf1; border-radius: 8px; background: #fff; color: #58637a; }
+.workload-legend i { width: 14px; height: 14px; border: 1px solid rgb(50 60 80 / 7%); border-radius: 4px; }
+.workload-legend .cell-non-working { background: #f0f1f5; }
+.workload-detail-hint { margin: 14px 0; padding: 11px 13px; border-left: 3px solid #8a82e6; border-radius: 0 9px 9px 0; background: #f8f7ff; color: #657087; font-size: 11px; line-height: 1.6; }
+.workload-detail-hint strong { color: #4e48a8; }
+.workload-details .section-heading { gap: 16px; }
+.workload-details .section-heading > div { min-width: 0; }
+.workload-details .section-heading p { line-height: 1.55; }
+.workload-details .workload-table { min-width: 760px; }
+.workload-table th { position: sticky; top: 0; z-index: 1; }
+.workload-table tr.overloaded td { background: #fff5f6; }
+.workload-candidates article { border-radius: 11px; }
+.workload-candidates article.fits { border-color: #d9eee5; background: #f8fcfa; }
+.workload-candidates article.busy { border-color: #f0dfe1; background: #fffafb; }
+.workload-leveling { overflow: hidden; border-color: #e3e1f4; }
+.workload-leveling > .section-heading { background: linear-gradient(100deg, #f7f6ff, #fff); }
+.workload-leveling .workload-actions-list label { align-items: flex-start; border-radius: 11px; }
+.workload-leveling .workload-actions-list label:hover { border-color: #c9c6f2; background: #fbfaff; }
+
 @media (max-width: 900px) {
   .workload-toolbar { width: 100%; }
   .workload-toolbar .form-field:first-child { min-width: min(220px, 100%); }
 }
 
 @media (max-width: 600px) {
+  .workload-toolbar-hint { margin-left: 0; text-align: left; }
+  .workload-guide { padding: 12px; }
+  .workload-legend { gap: 7px; }
+  .workload-legend span { padding: 5px 7px; font-size: 10px; }
+  .workload-details .section-heading { align-items: flex-start; }
   .workload-calendar { padding: 0 14px 16px; }
   .workload-calendar > .section-heading { margin-right: -14px; margin-left: -14px; padding: 17px 14px 14px; }
   .workload-toolbar .form-field, .workload-toolbar .form-field:first-child { min-width: 100%; }

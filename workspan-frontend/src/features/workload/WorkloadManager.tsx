@@ -123,8 +123,9 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
         <div className="form-field"><label htmlFor="workload-weeks">Durée</label><select id="workload-weeks" value={weeks} onChange={event => { setLoading(true); setWeeks(Number(event.target.value)) }}>{[2, 4, 8, 12, 26].map(value => <option key={value} value={value}>{value} semaines</option>)}</select></div>
         <button type="button" className="secondary-button" disabled={loading || saving} onClick={() => reload()}>Actualiser</button>
         {canManageCalendar && <button type="button" className="secondary-button" onClick={() => setCalendarOpen(current => !current)}>{calendarOpen ? 'Fermer le calendrier' : 'Gérer le calendrier'}</button>}
-        {canManage && <button type="button" className="primary-button" aria-busy={saving} disabled={loading || saving || !data?.summary.overloadDays} onClick={() => void propose()}>Proposer un lissage</button>}
+        {canManage && <button type="button" className="primary-button" title="Voir des propositions pour réduire les surcharges sans repousser la fin du projet." aria-busy={saving} disabled={loading || saving || !data?.summary.overloadDays} onClick={() => void propose()}>Analyser le rééquilibrage</button>}
       </div>
+      <p className="workload-toolbar-hint">Choisissez un espace ou un projet, puis la période à examiner. Les changements ne sont appliqués qu’après validation.</p>
     </div>
 
     {error && <div className="alert crud-alert" role="alert">{error}</div>}
@@ -144,8 +145,9 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
         onApply={applyProposal} onClose={() => setProposal(null)} />}
 
       {data.resources.length === 0 ? <div className="empty-state"><strong>Aucune ressource</strong><p>Aucun employé ni équipement dans ce périmètre.</p></div> : <>
+        <div className="workload-guide"><span className="workload-guide-icon" aria-hidden="true">i</span><p><strong>Comment lire cette grille</strong><span>Chaque ligne représente une ressource, chaque colonne un jour. La couleur indique la charge par rapport à sa capacité. Sélectionnez une personne pour voir ses tâches et les options de rééquilibrage.</span></p></div>
         <Heatmap data={data} selectedId={selectedId} onSelect={id => setSelectedId(current => current === id ? null : id)} />
-        <div className="workload-legend"><span><i className="cell-low" />Moins de 80 %</span><span><i className="cell-full" />80 à 100 %</span><span><i className="cell-over" />Surcharge (&gt; 100 %)</span><span><i className="cell-today" />Aujourd’hui</span></div>
+        <div className="workload-legend" aria-label="Légende de la charge"><span><i className="cell-low" />Disponible · moins de 80 %</span><span><i className="cell-full" />Presque complète · 80–100 %</span><span><i className="cell-over" />Surcharge · plus de 100 %</span><span><i className="cell-non-working" />Non travaillé</span><span><i className="cell-today" />Aujourd’hui</span></div>
       </>}
 
       {selected && <ResourceDetails key={selected.resourceId} resource={selected} canManage={canManage} saving={saving} onClose={() => setSelectedId(null)}
@@ -264,6 +266,7 @@ function ResourceDetails({ resource, canManage, saving, onClose, onReassign, onS
   const human = resource.type === 'HUMAN'
   return <section className="form-panel workload-details" aria-label={`Charge de ${resource.name}`}>
     <div className="section-heading"><div><h2>{resource.name}</h2><p>{human ? `Capacité standard : ${hours(resource.capacity)}/jour` : `Capacité : ${resource.capacity} unité(s)`} · pic {loadLabel(resource, resource.peakLoad)} ({resource.peakUtilisation} %) · moyenne {resource.averageUtilisation} %</p></div><button type="button" className="panel-close-button" onClick={onClose} aria-label="Fermer">×</button></div>
+    <p className="workload-detail-hint">Les lignes détaillent les tâches prises en compte pour cette ressource. Utilisez <strong>Réaffecter</strong> pour comparer la charge après transfert, ou <strong>Décaler</strong> pour déplacer une tâche dans sa marge disponible.</p>
     {resource.overloads.length > 0 ? <ul className="workload-periods">{resource.overloads.map(period => <li key={period.start}>⚠ Surcharge du <strong>{fmt(period.start)}</strong> au <strong>{fmt(period.end)}</strong> ({period.days} j) · pic {loadLabel(resource, period.peakLoad)}</li>)}</ul>
       : <p className="workload-ok">Aucune surcharge sur la période.</p>}
     <div className="workload-table-scroll"><table className="workload-table">
