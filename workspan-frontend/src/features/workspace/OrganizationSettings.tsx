@@ -30,9 +30,9 @@ export function OrganizationSettings({ organizationId, onSaved }: { organization
     finally { setSaving(false) }
   }
 
-  if (loading) return <section className="form-panel"><p>Chargement des paramètres…</p></section>
-  return <section className="form-panel"><div className="form-panel-heading"><div><h2>Paramètres de l’organisation</h2><p>Nom, coordonnées et description visibles par votre équipe.</p></div></div>
-    <form className="organization-form" onSubmit={submit}><div className="form-grid">
+  if (loading) return <section className="form-panel organization-settings-panel"><p>Chargement des paramètres…</p></section>
+  return <section className="form-panel organization-settings-panel"><div className="form-panel-heading"><div><h2>Paramètres de l’organisation</h2><p>Nom, coordonnées et description visibles par votre équipe.</p></div></div>
+    <form className="organization-form organization-settings-form" onSubmit={submit}><div className="form-grid">
       <div className="form-field full-width"><label htmlFor="org-settings-name">Nom <span>*</span></label><input id="org-settings-name" required maxLength={50} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></div>
       <div className="form-field full-width"><label htmlFor="org-settings-description">Description</label><textarea id="org-settings-description" maxLength={500} value={form.description ?? ''} onChange={event => setForm({ ...form, description: event.target.value })} /></div>
       <div className="form-field"><label htmlFor="org-settings-website">Site web</label><input id="org-settings-website" type="url" maxLength={255} value={form.website ?? ''} onChange={event => setForm({ ...form, website: event.target.value })} /></div>

@@ -200,7 +200,7 @@ export function GanttManager({ access }: { access: EffectiveAccess | null }) {
               <input key={`${link.id}-${link.lag}`} aria-label="Décalage en jours" className="gantt-lag-input" type="number" min={-365} max={365} defaultValue={link.lag} disabled={saving} onBlur={event => { const lag = Number(event.target.value) || 0; if (lag !== link.lag) updateDependency(link, { lag }) }} />
               <button type="button" className="danger-button" disabled={saving} onClick={() => removeDependency(link)}>Supprimer</button>
             </div>}
-          </article>) : <div className="empty-state"><p>Aucune dépendance entre les tâches de ce projet.</p></div>}
+          </article>) : <div className="gantt-empty-dependencies"><span aria-hidden="true">↗</span><p>Aucune dépendance pour le moment.</p><small>Reliez deux tâches ci-dessus pour que le planning calcule automatiquement leur enchaînement.</small></div>}
         </section>
       </>}
     </>}

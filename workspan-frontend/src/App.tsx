@@ -12,6 +12,7 @@ import { PasswordResetPage } from './features/auth/PasswordResetPage'
 import { DeadlineReminderBell } from './components/DeadlineReminderBell'
 import './App.css'
 import './design-system.css'
+import './system-polish.css'
 
 type AuthForm = { organizationName: string; displayName: string; email: string; password: string }
 
@@ -85,11 +86,11 @@ function App() {
   const canViewAnalyticsPools = hasWorkspacePermission(['resource.pool.view', 'resource.pool.manage', 'project.resources.manage'])
   const firstAvailableSection: WorkspaceSection = canViewOrganization ? 'overview'
     : canUseSpaces ? 'spaces' : canUseProjects ? 'projects' : canUseTasks ? 'tasks' : canUseGantt ? 'gantt'
-      : canUseWorkload ? 'workload' : canUseResources ? 'resources' : canUseAccessManagement ? 'access' : canUseAnalytics ? 'analytics' : 'overview'
+      : canUseWorkload ? 'workload' : canUseResources ? 'resources' : canUseAccessManagement ? 'access' : canUseAnalytics ? 'analytics' : canEditOrganization ? 'settings' : 'overview'
 
   const sectionAllowed: Record<WorkspaceSection, boolean> = {
     overview: canViewOrganization, spaces: canUseSpaces, projects: canUseProjects, tasks: canUseTasks,
-    gantt: canUseGantt, workload: canUseWorkload, resources: canUseResources, access: canUseAccessManagement, analytics: canUseAnalytics,
+    gantt: canUseGantt, workload: canUseWorkload, resources: canUseResources, access: canUseAccessManagement, analytics: canUseAnalytics, settings: canEditOrganization,
   }
   const accessKnown = !!authUser && !!effectiveAccess
   // A section the user cannot open falls back to the first one they can.
@@ -249,7 +250,7 @@ function App() {
   const currentDetail = detail?.id === detailId ? detail : null
   const currentDetailError = detailError?.id === detailId ? detailError.message : ''
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
-  const workspaceTitles: Record<WorkspaceSection, string> = { overview: 'Overview', spaces: 'Espaces', projects: 'Projets', tasks: 'Tâches', gantt: 'Planification (Gantt)', workload: 'Charge des ressources', resources: 'Pools de ressources', access: 'Rôles et permissions', analytics: 'Analyses' }
+  const workspaceTitles: Record<WorkspaceSection, string> = { overview: 'Aperçu', spaces: 'Espaces', projects: 'Projets', tasks: 'Tâches', gantt: 'Planification (Gantt)', workload: 'Charge des ressources', resources: 'Pools de ressources', access: 'Rôles et permissions', analytics: 'Analyses', settings: 'Paramètres de l’organisation' }
   const pageTitle = detailId ? 'Fiche organisation' : isEmployeesPage ? 'Employés' : isOrganizationsPage ? workspaceTitles[workspaceSection] : 'Organisations'
 
   async function logout() {
@@ -280,11 +281,12 @@ function App() {
       <aside className="sidebar">
         <a className="brand" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><span className="brand-mark">W</span> Workspan</a>
         {canViewOrganization && <><p className="nav-label">VUE D&#x27;ENSEMBLE</p><a className={`nav-item ${isOrganizationsPage && workspaceSection === 'overview' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('overview') }}><span>&#x2302;</span> Aper&#xE7;u</a></>}
-        {(canUseSpaces || canUseEmployeeSection || canUseResources || canUseAccessManagement) && <p className="nav-label">CONFIGURATION</p>}
+        {(canUseSpaces || canUseEmployeeSection || canUseResources || canUseAccessManagement || canEditOrganization) && <p className="nav-label">CONFIGURATION</p>}
         {canUseSpaces && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'spaces' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('spaces') }}><span>&#x25A6;</span> Espaces</a>}
         {canUseEmployeeSection && <a className={`nav-item ${isEmployeesPage ? 'active' : ''}`} href="/employees" onClick={event => { event.preventDefault(); navigate('/employees') }}><span>&#x2659;</span> Employ&#xE9;s</a>}
         {canUseResources && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'resources' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('resources') }}><span>&#x2B21;</span> Pools de ressources</a>}
         {canUseAccessManagement && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'access' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('access') }}><span>&#x26BF;</span> R&#xF4;les et permissions</a>}
+        {canEditOrganization && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'settings' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('settings') }}><span>&#x2699;</span> Param&#xE8;tres</a>}
         {(canUseProjects || canUseTasks || canUseGantt) && <p className="nav-label">R&#xC9;ALISATION</p>}
         {canUseProjects && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'projects' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('projects') }}><span>&#x25C8;</span> Projets</a>}
         {canUseTasks && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'tasks' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('tasks') }}><span>&#x2611;</span> T&#xE2;ches</a>}
@@ -314,8 +316,9 @@ function App() {
               <div className="section-heading"><div><h2>Vos organisations</h2><p>Consultez vos organisations et ouvrez leur fiche détaillée.</p></div><span className="count-pill">{organizations.length} au total</span></div>
               <div className="list-toolbar"><label className="search-box"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher une organisation" aria-label="Rechercher une organisation" /></label><button className="secondary-button" onClick={() => void loadOrganizations()}>↻ Actualiser</button></div>
               {listLoading ? <div className="empty-state">Chargement des organisations…</div> : organizations.length === 0 ? <div className="empty-state"><div className="empty-icon">◫</div><strong>Aucune organisation pour le moment</strong><p>Créez votre première organisation pour commencer.</p><button className="primary-button" onClick={() => navigate('/organizations/new')}>＋ Créer une organisation</button></div> : filteredOrganizations.length === 0 ? <div className="empty-state"><strong>Aucun résultat</strong><p>Essayez un autre nom d’organisation.</p></div> : <div className="org-list">{filteredOrganizations.map(organization => <button className="org-row" key={organization.id} onClick={() => navigate(`/organizations/${organization.id}`)}><div className="org-mark">{organization.name.charAt(0).toUpperCase()}</div><div className="org-name"><strong>{organization.name}</strong><small>Créée le {new Date(organization.createdAt).toLocaleDateString('fr-FR')}</small></div><div className="org-metric"><strong>{organization.spaces}</strong><small>Espaces</small></div><div className="org-metric"><strong>{organization.projects}</strong><small>Projets</small></div><div className="org-metric"><strong>{organization.tasks}</strong><small>Tâches</small></div><span className="row-arrow">›</span></button>)}</div>}
-            </section>{canEditOrganization && authUser && <OrganizationSettings organizationId={authUser.organizationId} onSaved={saved => setAuthUser(current => current ? { ...current, organizationName: saved.name } : current)} />}</>}
-            {workspaceSection !== 'overview' && <WorkspaceCrud section={workspaceSection} access={effectiveAccess} canViewAnalyticsEmployees={canViewAnalyticsEmployees} canViewAnalyticsPools={canViewAnalyticsPools} onChange={() => { void loadOrganizations() }} />}
+            </section></>}
+            {workspaceSection === 'settings' && canEditOrganization && authUser && <div className="settings-page"><div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Param&#xE8;tres de l’organisation</h1><p className="subtitle">G&#xE9;rez les informations et les coordonn&#xE9;es de votre espace.</p></div></div><OrganizationSettings organizationId={authUser.organizationId} onSaved={saved => setAuthUser(current => current ? { ...current, organizationName: saved.name } : current)} /></div>}
+            {workspaceSection !== 'overview' && workspaceSection !== 'settings' && <WorkspaceCrud section={workspaceSection} access={effectiveAccess} canViewAnalyticsEmployees={canViewAnalyticsEmployees} canViewAnalyticsPools={canViewAnalyticsPools} onChange={() => { void loadOrganizations() }} />}
           </>}
 
           {isEmployeesPage && canUseEmployeeSection && <>

@@ -9,7 +9,7 @@ import { WorkloadManager } from '../workload/WorkloadManager'
 import { canOrganization, canSpace } from '../../api/accessPermissions'
 import type { EffectiveAccess } from '../../api/types'
 
-type Section = 'overview' | 'spaces' | 'projects' | 'tasks' | 'gantt' | 'workload' | 'resources' | 'access' | 'analytics'
+type Section = 'overview' | 'spaces' | 'projects' | 'tasks' | 'gantt' | 'workload' | 'resources' | 'access' | 'analytics' | 'settings'
 
 export type WorkspaceSection = Section
 
