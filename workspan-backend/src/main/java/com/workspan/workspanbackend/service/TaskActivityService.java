@@ -27,11 +27,18 @@ public class TaskActivityService {
     }
     @Transactional
     public void record(UUID taskId, UUID projectId, UUID actorId, String action, String summary) {
+        record(taskId, projectId, actorId, action, summary, null, null, null);
+    }
+    @Transactional
+    public void record(UUID taskId, UUID projectId, UUID actorId, String action, String summary,
+                       String fieldName, String oldValue, String newValue) {
         TaskActivity activity = new TaskActivity(); activity.setTaskId(taskId); activity.setProjectId(projectId); activity.setActorId(actorId);
         activity.setActorName(users.findById(actorId).map(user -> user.getDisplayName()).orElse("Workspan"));
-        activity.setAction(action); activity.setSummary(summary); activities.save(activity);
+        activity.setAction(action); activity.setSummary(summary); activity.setFieldName(fieldName);
+        activity.setOldValue(oldValue); activity.setNewValue(newValue); activities.save(activity);
     }
     private TaskActivityResponse response(TaskActivity item) {
-        return new TaskActivityResponse(item.getId(), item.getTaskId(), item.getProjectId(), item.getActorId(), item.getActorName(), item.getAction(), item.getSummary(), item.getCreatedAt());
+        return new TaskActivityResponse(item.getId(), item.getTaskId(), item.getProjectId(), item.getActorId(), item.getActorName(),
+                item.getAction(), item.getSummary(), item.getFieldName(), item.getOldValue(), item.getNewValue(), item.getCreatedAt());
     }
 }

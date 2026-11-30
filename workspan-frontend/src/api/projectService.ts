@@ -6,5 +6,6 @@ export const projectService = {
   async get(id: string): Promise<Project> { return (await apiClient.get<Project>(`/projects/${encodeURIComponent(id)}`)).data },
   async create(payload: ProjectRequest): Promise<Project> { return (await apiClient.post<Project>('/projects', payload)).data },
   async update(id: string, payload: ProjectRequest): Promise<Project> { return (await apiClient.put<Project>(`/projects/${encodeURIComponent(id)}`, payload)).data },
+  async share(id: string, spaceIds: string[]): Promise<Project> { return (await apiClient.put<Project>(`/projects/${encodeURIComponent(id)}/contributors`, { spaceIds })).data },
   async remove(id: string): Promise<void> { await apiClient.delete(`/projects/${encodeURIComponent(id)}`) },
 }

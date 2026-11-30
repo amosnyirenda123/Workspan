@@ -62,6 +62,9 @@ services:
       SMTP_AUTH: ${SMTP_AUTH:-true}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       SMTP_FROM: ${SMTP_FROM:-no-reply@workspan.local}
+      WORKSPAN_REMINDERS_LEAD_DAYS: ${WORKSPAN_REMINDERS_LEAD_DAYS:-3}
+      WORKSPAN_REMINDERS_CRON: ${WORKSPAN_REMINDERS_CRON:-0 0 8 * * *}
+      WORKSPAN_REMINDERS_ZONE: ${WORKSPAN_REMINDERS_ZONE:-Africa/Casablanca}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-workspan_minio}

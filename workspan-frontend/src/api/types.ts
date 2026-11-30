@@ -30,10 +30,13 @@ export type CredentialBatchResponse = { sent: number; skipped: number; failed: n
 /** baselineStart/baselineEnd = planned dates; startDate/endDate = actual dates (derived from tasks). */
 export type Project = {
   id: string; spaceId: string; name: string; description: string | null
+  contributorSpaceIds: string[]
   baselineStart: string | null; baselineEnd: string | null
   startDate: string | null; endDate: string | null; createdAt: string
 }
 export type ProjectRequest = { spaceId: string; name: string; description?: string | null; baselineStart?: string | null; baselineEnd?: string | null }
+export type ProjectMeeting = { id: string; projectId: string; subject: string; description: string | null; startsAt: string; endsAt: string; organizerName: string; attendees: { id: string; name: string }[]; createdAt: string }
+export type MeetingAttendeeOption = { userId: string; displayName: string }
 export type ResourceType = 'HUMAN' | 'EQUIPMENT' | 'BUDGET'
 export type Resource = { id: string; spaceId: string; name: string; type: ResourceType; status: string; quantity: number | null; availableQuantity: number | null; amount: number | null; consumed: number | null; remaining: number | null; availableAmount: number | null; currency: string | null; email: string | null; jobTitle: string | null }
 export type ResourceRequest = { type: 'EQUIPMENT' | 'BUDGET'; name: string; quantity?: number; amount?: number; currency?: string }
@@ -64,7 +67,8 @@ export type Sprint = { id: string; projectId: string; name: string; goal: string
 export type SprintRequest = { projectId: string; name: string; goal?: string | null; startDate?: string | null; endDate?: string | null; status: SprintStatus }
   export type TaskRequest = { projectId: string; name: string; status: TaskStatus; priority: TaskPriority; estimatePoints: number | null; estimateHours: number | null; dueDate: string | null; baselineStart?: string | null; baselineEnd?: string | null; startDate?: string | null; endDate?: string | null; progress?: number | null }
 export type TaskComment = { id: string; taskId: string; authorId: string; authorName: string; body: string; createdAt: string }
-export type TaskActivity = { id: string; taskId: string; projectId: string; actorId: string | null; actorName: string; action: string; summary: string; createdAt: string }
+export type TaskDurationRequest = { id: string; taskId: string; requesterId: string; requesterName: string; currentEndDate: string | null; requestedEndDate: string; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reviewerName: string | null; reviewedAt: string | null; reviewNote: string | null; createdAt: string }
+export type TaskActivity = { id: string; taskId: string; projectId: string; actorId: string | null; actorName: string; action: string; summary: string; fieldName: string | null; oldValue: string | null; newValue: string | null; createdAt: string }
 export type TaskAttachment = { id: string; taskId: string; originalName: string; contentType: string; sizeBytes: number; uploadedByName: string; createdAt: string }
 
 export type DependencyType = 'FINISH_TO_START' | 'START_TO_START' | 'FINISH_TO_FINISH' | 'START_TO_FINISH'

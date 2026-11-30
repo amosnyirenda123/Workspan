@@ -24,6 +24,12 @@ public class TaskActivity extends BaseEntity {
     @NotBlank @Size(max = 500)
     @Column(nullable = false, length = 500)
     private String summary;
+    @Column(name = "field_name", length = 64)
+    private String fieldName;
+    @Column(name = "old_value", columnDefinition = "TEXT")
+    private String oldValue;
+    @Column(name = "new_value", columnDefinition = "TEXT")
+    private String newValue;
     public UUID getTaskId() { return taskId; }
     public void setTaskId(UUID taskId) { this.taskId = taskId; }
     public UUID getProjectId() { return projectId; }
@@ -36,4 +42,10 @@ public class TaskActivity extends BaseEntity {
     public void setAction(String action) { this.action = action; }
     public String getSummary() { return summary; }
     public void setSummary(String summary) { this.summary = summary; }
+    public String getFieldName() { return fieldName; }
+    public void setFieldName(String fieldName) { this.fieldName = fieldName; }
+    public String getOldValue() { return oldValue; }
+    public void setOldValue(String oldValue) { this.oldValue = oldValue; }
+    public String getNewValue() { return newValue; }
+    public void setNewValue(String newValue) { this.newValue = newValue; }
 }

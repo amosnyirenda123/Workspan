@@ -16,4 +16,5 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     long countBySprintId(UUID sprintId);
     long countBySprintIdAndStatus(UUID sprintId, com.workspan.workspanbackend.entity.TaskStatus status);
     List<Task> findAllBySprintId(UUID sprintId);
+    List<Task> findAllByDueDateBetweenAndStatusNot(java.time.LocalDate from, java.time.LocalDate to, com.workspan.workspanbackend.entity.TaskStatus status);
 }

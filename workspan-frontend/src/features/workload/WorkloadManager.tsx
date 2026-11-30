@@ -165,7 +165,7 @@ function CalendarPanel({ spaceId, resources, onClose, onChanged }: { spaceId: st
   const [items, setItems] = useState<WorkCalendarException[]>([])
   const [date, setDate] = useState(isoDay(new Date()))
   const [resourceId, setResourceId] = useState('')
-  const [availableHours, setAvailableHours] = useState('0')
+  const [availableHours, setAvailableHours] = useState('8')
   const [description, setDescription] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -201,7 +201,7 @@ function CalendarPanel({ spaceId, resources, onClose, onChanged }: { spaceId: st
     {error && <div className="alert" role="alert">{error}</div>}
     <form className="form-grid" onSubmit={event => void submit(event)}>
       <div className="form-field"><label htmlFor="calendar-date">Date</label><input id="calendar-date" type="date" required value={date} onChange={event => setDate(event.target.value)} /></div>
-      <div className="form-field"><label htmlFor="calendar-resource">Application</label><select id="calendar-resource" value={resourceId} onChange={event => setResourceId(event.target.value)}><option value="">Tout l’espace (jour férié)</option>{resources.map(resource => <option key={resource.resourceId} value={resource.resourceId}>{resource.name}</option>)}</select></div>
+      <div className="form-field"><label htmlFor="calendar-resource">Personne concernée</label><select id="calendar-resource" value={resourceId} onChange={event => setResourceId(event.target.value)}><option value="">Tout l’espace (jour férié)</option>{resources.map(resource => <option key={resource.resourceId} value={resource.resourceId}>{resource.name}</option>)}</select></div>
       <div className="form-field"><label htmlFor="calendar-hours">Heures disponibles</label><input id="calendar-hours" type="number" min="0" max="24" step="0.25" required value={availableHours} onChange={event => setAvailableHours(event.target.value)} /><small>0 indique un jour non travaillé.</small></div>
       <div className="form-field"><label htmlFor="calendar-description">Motif</label><input id="calendar-description" maxLength={160} value={description} onChange={event => setDescription(event.target.value)} placeholder="Jour férié, congé…" /></div>
       <div className="form-actions"><button type="submit" className="primary-button" disabled={saving || loading}>{saving ? 'Enregistrement…' : 'Enregistrer la disponibilité'}</button></div>

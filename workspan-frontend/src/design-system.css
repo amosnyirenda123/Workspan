@@ -214,6 +214,76 @@ footer { color: #8993a5; font-size: 11px; }
 .credential-summary { border-radius: 9px; font-size: 12px; }
 .credential-failures { border-radius: 9px; font-size: 11px; }
 
+/* Shared refinements for the feature panels that sit inside the workspace shell. */
+.crud-heading { gap: 18px; }
+.crud-heading h2 { letter-spacing: -.45px; }
+.crud-heading p:not(.eyebrow) { line-height: 1.6; }
+.crud-row { transition: background .16s ease, border-color .16s ease; }
+.crud-row:hover { background: #fafbfe; }
+.crud-row-main { min-width: 0; }
+.crud-row-main strong { font-size: 13px; line-height: 1.4; }
+.crud-row-main small { color: #718097; font-size: 11px; line-height: 1.55; }
+.crud-actions .secondary-button, .crud-actions .danger-button { min-height: 36px; border-radius: 8px; }
+.form-panel, .crud-list-panel, .analytics-card, .permission-picker, .project-resource-panel, .task-resource-panel { box-shadow: var(--shadow-card); }
+.form-panel-heading { gap: 12px; }
+.form-panel-heading h2 { letter-spacing: -.3px; }
+.form-field label { margin-bottom: 6px; font-weight: 600; }
+.form-field > input, .form-field > textarea, .organization-form > input, select, .scrum-planning input, .scrum-planning select { min-height: 40px; }
+.form-field > textarea { min-height: 92px; padding: 10px 12px; }
+.field-hint { font-size: 11px; }
+.section-heading { gap: 16px; }
+.section-heading h2 { letter-spacing: -.25px; }
+.analytics-dashboard { display: grid; gap: 16px; }
+.analytics-filters { min-height: 48px; border-radius: 11px; font-size: 12px; }
+.analytics-filters input { min-height: 34px; border-radius: 8px; font-size: 12px; }
+.analytics-filters small { font-size: 11px; }
+.permission-option { min-height: 48px; border-radius: 9px; }
+.permission-option strong { font-size: 12px; }
+.permission-option small { font-size: 11px; line-height: 1.5; }
+.resource-filter-bar { border-radius: 11px; }
+.resource-filter-bar button { min-height: 36px; border-radius: 8px; font-size: 11px; }
+.employee-import-help { line-height: 1.6; }
+.task-comments-backdrop { z-index: 1100; background: rgb(17 24 39 / 48%); backdrop-filter: blur(5px); }
+.task-comments-panel { width: min(520px, 100%); padding: 26px; box-shadow: -18px 0 60px rgb(17 24 39 / 17%); }
+.task-comments-panel > header { padding-bottom: 19px; }
+.task-comments-panel > header h2 { color: #202a3e; font-size: 19px; letter-spacing: -.35px; }
+.task-comments-panel > header p { color: #738097; font-size: 12px; }
+.task-comments-list { gap: 18px; padding: 19px 2px; }
+.task-comments-list > section { display: grid; align-content: start; gap: 9px; }
+.task-comments-list > section h3 { color: #344057; font-size: 12px; letter-spacing: .1px; }
+.task-comments-list article { padding: 13px 14px; border-color: #e8ebf1; border-radius: 11px; background: #fcfcfe; }
+.task-comments-list strong { color: #344057; font-size: 12px; }
+.task-comments-list time { color: #8490a4; font-size: 10px; }
+.task-comments-list article p, .task-comments-empty { color: #58647a; font-size: 12px; line-height: 1.6; }
+.task-comments-panel form { gap: 10px; padding-top: 18px; }
+.task-comments-panel form label { color: #3c475d; font-size: 12px; }
+.task-comments-panel textarea { min-height: 100px; border-radius: 10px; font-size: 13px; }
+.task-activity-list { gap: 9px; }
+.task-activity-list article { background: #fff; }
+.task-activity-change { display: grid; gap: 6px; margin-top: 10px; padding: 9px 10px; border-radius: 8px; background: #f5f6fb; color: #77839a; font-size: 10px; }
+.task-activity-change > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.task-activity-change del { color: #9a6470; }
+.task-activity-change strong { color: #24745e; font-size: 11px; }
+.task-board-column, .task-scrum-backlog, .task-scrum-board { box-shadow: 0 2px 9px rgb(22 31 54 / 3%); }
+.task-board-card { transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.task-board-card:hover { transform: translateY(-2px); border-color: #d8d6f7; box-shadow: 0 7px 18px rgb(22 31 54 / 8%); }
+.task-board-column > header strong { font-size: 13px; }
+.task-card-project { font-size: 12px !important; }
+.task-card-dates { font-size: 11px !important; }
+.gantt-manager, .analytics-dashboard, .workspace-crud { gap: 18px; }
+.project-list-item { display: grid; }
+.project-share-editor { display: grid; gap: 12px; margin: 0 18px 12px 58px; padding: 15px; border: 1px solid #e5e8f0; border-radius: 12px; background: #fafbfe; }
+.project-share-editor > div:first-child strong { color: #344057; font-size: 12px; }
+.project-share-editor > div:first-child p { margin: 4px 0 0; color: #7a869b; font-size: 11px; line-height: 1.5; }
+.project-share-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-share-options label { display: inline-flex; align-items: center; gap: 7px; min-height: 35px; padding: 0 10px; border: 1px solid #e4e8f0; border-radius: 9px; background: #fff; color: #4e5a70; font-size: 11px; cursor: pointer; }
+.project-share-options label:has(input:checked) { border-color: #c9c7f4; background: #f6f5ff; color: #4d44c7; }
+.project-share-options input { accent-color: var(--color-brand); }
+.project-share-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.project-share-actions button { min-height: 35px; font-size: 11px; }
+button:disabled { cursor: not-allowed; }
+::selection { background: rgb(81 71 216 / 17%); color: #202a3e; }
+
 @media (min-width: 1600px) {
   .content { padding-right: 58px; padding-left: 58px; }
 }

@@ -158,6 +158,12 @@ const MESSAGES: Record<string, Message> = {
   // tasks & task resources
   TASK_NOT_FOUND: 'Cette tâche est introuvable. Elle a peut-être été supprimée.',
   TASK_ATTACHMENT_NOT_FOUND: 'Cette pièce jointe est introuvable. Elle a peut-être été supprimée.',
+  DURATION_REQUEST_NOT_FOUND: 'Cette demande de prolongation est introuvable.',
+  DURATION_REQUEST_MUST_EXTEND: 'La date demandée doit prolonger la date de fin actuelle.',
+  DURATION_REQUEST_PENDING: 'Une demande de prolongation attend déjà une réponse pour cette tâche.',
+  DURATION_REQUEST_ALREADY_REVIEWED: 'Cette demande a déjà été traitée.',
+  DURATION_REQUEST_COMPLETED_TASK: 'Une tâche terminée ne peut pas être prolongée.',
+  DURATION_REQUEST_DATE_ALREADY_UPDATED: 'La tâche a déjà été prolongée jusqu’à cette date.',
   ATTACHMENT_NAME_INVALID: 'Le nom du fichier n’est pas valide.',
   ATTACHMENT_EMPTY: 'Choisissez un fichier qui n’est pas vide.',
   ATTACHMENT_TYPE_NOT_ALLOWED: 'Ce type de fichier n’est pas autorisé.',

@@ -15,6 +15,8 @@ import com.workspan.workspanbackend.entity.Space;
 import com.workspan.workspanbackend.repository.ProjectRepository;
 import com.workspan.workspanbackend.repository.ProjectResourceAllocationRepository;
 import com.workspan.workspanbackend.repository.SpaceRepository;
+import com.workspan.workspanbackend.repository.ProjectSpaceContributorRepository;
+import com.workspan.workspanbackend.entity.ProjectSpaceContributor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,8 +34,9 @@ public class ProjectService {
     private final ProjectResourceAllocationRepository allocations;
     private final ScopedRoleProvisioner roleProvisioner;
     private final TaskResourceService taskResourceService;
+    private final ProjectSpaceContributorRepository contributors;
 
-    public ProjectService(ProjectRepository projects, SpaceRepository spaces, ProjectResourceAllocationRepository allocations, ScopedRoleProvisioner roleProvisioner, TaskResourceService taskResourceService) { this.projects = projects; this.spaces = spaces; this.allocations = allocations; this.roleProvisioner = roleProvisioner; this.taskResourceService = taskResourceService; }
+    public ProjectService(ProjectRepository projects, SpaceRepository spaces, ProjectResourceAllocationRepository allocations, ScopedRoleProvisioner roleProvisioner, TaskResourceService taskResourceService, ProjectSpaceContributorRepository contributors) { this.projects = projects; this.spaces = spaces; this.allocations = allocations; this.roleProvisioner = roleProvisioner; this.taskResourceService = taskResourceService; this.contributors = contributors; }
 
     public List<ProjectResponse> findAll(UUID organizationId) {
         return projects.findAllBySpaceOrganizationIdOrderByNameAsc(organizationId).stream().map(this::response).toList();
@@ -63,13 +66,30 @@ public class ProjectService {
                 project.getEndDate() != null ? project.getEndDate() : request.baselineEnd());
         taskResourceService.validateProjectSchedule(project, request.baselineStart(), request.baselineEnd());
         project.setSpace(nextSpace);
+        contributors.deleteByProjectIdAndSpaceId(id, nextSpace.getId());
         project.setName(request.name().trim()); project.setDescription(request.description());
         project.setBaselineStart(request.baselineStart()); project.setBaselineEnd(request.baselineEnd());
         return response(projects.save(project));
     }
 
     @Transactional
-    public void delete(UUID id, UUID organizationId) { projects.delete(requireProject(id, organizationId)); }
+    public void delete(UUID id, UUID organizationId) {
+        Project project = requireProject(id, organizationId);
+        contributors.deleteAllByProjectId(id);
+        projects.delete(project);
+    }
+
+    @Transactional
+    public ProjectResponse updateContributors(UUID id, UUID organizationId, List<UUID> spaceIds) {
+        Project project = requireProject(id, organizationId);
+        contributors.deleteAllByProjectId(id);
+        spaceIds.stream().distinct().filter(spaceId -> !spaceId.equals(project.getSpace().getId())).forEach(spaceId -> {
+            Space space = requireSpace(spaceId, organizationId);
+            ProjectSpaceContributor contributor = new ProjectSpaceContributor();
+            contributor.setProject(project); contributor.setSpace(space); contributors.save(contributor);
+        });
+        return response(project);
+    }
 
     private Project requireProject(UUID id, UUID organizationId) {
         return projects.findByIdAndSpaceOrganizationId(id, organizationId)
@@ -107,6 +127,7 @@ public class ProjectService {
 
     private ProjectResponse response(Project project) {
         return new ProjectResponse(project.getId(), project.getSpace().getId(), project.getName(), project.getDescription(),
-                project.getBaselineStart(), project.getBaselineEnd(), project.getStartDate(), project.getEndDate(), project.getCreatedAt());
+                project.getBaselineStart(), project.getBaselineEnd(), project.getStartDate(), project.getEndDate(), project.getCreatedAt(),
+                contributors.findAllByProjectIdOrderBySpaceNameAsc(project.getId()).stream().map(item -> item.getSpace().getId()).toList());
     }
 }

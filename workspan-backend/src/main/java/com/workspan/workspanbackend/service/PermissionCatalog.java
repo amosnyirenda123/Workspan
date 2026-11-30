@@ -31,6 +31,7 @@ public final class PermissionCatalog {
             case "sprint" -> "Sprints";
             case "gantt" -> "Planification (Gantt)";
             case "workload" -> "Charge des ressources";
+            case "meeting" -> "Réunions";
             case "analytics" -> "Analyses";
             case "access" -> "Rôles et permissions";
             default -> "Autres";
@@ -73,6 +74,8 @@ public final class PermissionCatalog {
             define("task.create", "Create tasks", "Add tasks to accessible projects.", ALL_SCOPES),
             define("task.edit", "Edit tasks", "Update tasks, their status, planned and actual dates.", ALL_SCOPES),
             define("task.delete", "Delete tasks", "Delete tasks.", ALL_SCOPES),
+            define("meeting.view", "View project meetings", "See project meetings and invitations for assigned employees.", ALL_SCOPES),
+            define("meeting.manage", "Schedule project meetings", "Invite project employees and manage meetings while avoiding attendee conflicts.", ALL_SCOPES),
             define("gantt.view", "View Gantt chart", "See the Gantt chart with planned vs actual dates, margins, critical path and schedule analysis.", ALL_SCOPES),
             define("gantt.dependencies.manage", "Manage task dependencies", "Create, change and remove dependencies (type and lag) between tasks.", ALL_SCOPES),
             define("gantt.schedule.manage", "Manage the schedule", "Change planned/actual dates and progress from the Gantt chart and apply automatic rescheduling.", ALL_SCOPES),

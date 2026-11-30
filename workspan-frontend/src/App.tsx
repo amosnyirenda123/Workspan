@@ -9,6 +9,7 @@ import { WorkspaceCrud, type WorkspaceSection } from './features/workspace/Works
 import { EmployeesManager } from './features/employees/EmployeesManager'
 import { OrganizationSettings } from './features/workspace/OrganizationSettings'
 import { PasswordResetPage } from './features/auth/PasswordResetPage'
+import { DeadlineReminderBell } from './components/DeadlineReminderBell'
 import './App.css'
 import './design-system.css'
 
@@ -73,7 +74,7 @@ function App() {
     || Object.values(effectiveAccess?.spacePermissions ?? {}).some(permissions => permissions.includes(key))
     || Object.values(effectiveAccess?.projectPermissions ?? {}).some(permissions => permissions.includes(key)))
   const canUseSpaces = hasWorkspacePermission(['space.view', 'space.create', 'space.edit', 'space.delete', 'project.create'])
-  const canUseProjects = hasWorkspacePermission(['project.view', 'project.create', 'project.edit', 'project.delete', 'project.resources.manage'])
+  const canUseProjects = hasWorkspacePermission(['project.view', 'project.create', 'project.edit', 'project.delete', 'project.resources.manage', 'meeting.view', 'meeting.manage'])
   const canUseTasks = hasWorkspacePermission(['task.view', 'task.view.kanban', 'task.view.scrum', 'task.create', 'task.edit', 'task.delete', 'task.comment', 'task.attachment.manage', 'task.sprint.manage', 'project.resources.manage'])
   const canUseResources = hasWorkspacePermission(['resource.pool.view', 'resource.pool.manage'])
   const canUseAccessManagement = hasWorkspacePermission(['access.manage'])
@@ -295,7 +296,7 @@ function App() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><span>Workspan <b>/</b> {pageTitle}</span><span className="connection">{authUser?.displayName} · <button type="button" className="logout-button" onClick={() => void logout()}>Déconnexion</button></span></header>
+        <header className="topbar"><span>Workspan <b>/</b> {pageTitle}</span><span className="connection"><DeadlineReminderBell />{authUser?.displayName} · <button type="button" className="logout-button" onClick={() => void logout()}>Déconnexion</button></span></header>
         <div className="content">
           {isOrganizationsPage && <>
             {workspaceSection === 'overview' && canViewOrganization && <><div className="page-heading"><div><p className="eyebrow">{today}</p><h1>Bonjour, {authUser?.displayName.split(' ')[0]} ! <span>✳</span></h1><p className="subtitle">Bienvenue dans l’espace de travail de {authUser?.organizationName}.</p></div></div>

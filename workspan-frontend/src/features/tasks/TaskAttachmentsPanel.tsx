@@ -12,6 +12,7 @@ export function TaskAttachmentsPanel({ task, canManage, onClose }: { task: Task;
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   async function reload() {
@@ -22,17 +23,25 @@ export function TaskAttachmentsPanel({ task, canManage, onClose }: { task: Task;
 
   useEffect(() => { void reload().finally(() => setLoading(false)) }, [task.id])
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    if (!file) return
-    event.target.value = ''
-    if (file.size > MAX_FILE_BYTES) { setError('Le fichier dépasse la limite de 20 Mo.'); return }
+  async function uploadFiles(files: FileList | File[]) {
+    const selected = Array.from(files)
+    if (!selected.length) return
     setBusy(true); setError('')
-    try {
-      const saved = await taskAttachmentService.upload(task.id, file)
-      setItems(current => [saved, ...current])
-    } catch (cause) { setError(getApiErrorMessage(cause, 'Impossible de joindre ce fichier.')) }
-    finally { setBusy(false) }
+    const uploaded: TaskAttachment[] = []
+    const failures: string[] = []
+    for (const file of selected) {
+      if (file.size > MAX_FILE_BYTES) { failures.push(`${file.name} (plus de 20 Mo)`); continue }
+      try { uploaded.push(await taskAttachmentService.upload(task.id, file)) }
+      catch (cause) { failures.push(`${file.name} (${getApiErrorMessage(cause, 'échec')})`) }
+    }
+    if (uploaded.length) setItems(current => [...uploaded.reverse(), ...current])
+    if (failures.length) setError(`${uploaded.length ? `${uploaded.length} fichier(s) ajouté(s). ` : ''}Échec pour : ${failures.join(', ')}.`)
+    setBusy(false)
+  }
+
+  function upload(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files) void uploadFiles(event.target.files)
+    event.target.value = ''
   }
 
   async function download(item: TaskAttachment) {
@@ -42,7 +51,7 @@ export function TaskAttachmentsPanel({ task, canManage, onClose }: { task: Task;
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url; anchor.download = item.originalName; anchor.click()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (cause) { setError(getApiErrorMessage(cause, 'Impossible de télécharger ce fichier.')) }
     finally { setBusy(false) }
   }
@@ -59,11 +68,16 @@ export function TaskAttachmentsPanel({ task, canManage, onClose }: { task: Task;
 
   return <div className="task-attachments-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <section className="task-attachments-panel" role="dialog" aria-modal="true" aria-labelledby="task-attachments-title">
-      <header><div><span className="task-workspace-eyebrow">FICHIERS DE LA TÂCHE</span><h2 id="task-attachments-title">{task.name}</h2><p>Documents partagés avec les personnes autorisées sur cette tâche.</p></div><button type="button" aria-label="Fermer" onClick={onClose}>×</button></header>
-      {canManage && <div className="task-attachments-upload"><div><strong>Ajouter un fichier</strong><small>PDF, documents Office, CSV, images ou texte · 20 Mo maximum</small></div><input ref={inputRef} type="file" hidden accept=".pdf,.txt,.csv,.png,.jpg,.jpeg,.docx,.xlsx,.pptx" onChange={event => void upload(event)} /><button type="button" className="primary-button" disabled={busy} onClick={() => inputRef.current?.click()}>{busy ? 'Patientez…' : 'Choisir un fichier'}</button></div>}
+      <header><div><span className="task-workspace-eyebrow">DOCUMENTS PARTAGÉS</span><h2 id="task-attachments-title">{task.name}</h2><p>Fichiers accessibles aux personnes autorisées sur cette tâche.</p></div><button type="button" aria-label="Fermer" onClick={onClose}>×</button></header>
+      {canManage && <div className={`task-attachments-upload ${dragging ? 'is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={event => { const next = event.relatedTarget; if (!(next instanceof Node) || !event.currentTarget.contains(next)) setDragging(false) }} onDrop={event => { event.preventDefault(); setDragging(false); void uploadFiles(event.dataTransfer.files) }}>
+        <input ref={inputRef} type="file" hidden multiple accept=".pdf,.txt,.csv,.png,.jpg,.jpeg,.docx,.xlsx,.pptx" onChange={upload} />
+        <span className="task-attachments-upload-icon" aria-hidden="true">↑</span>
+        <div><strong>{dragging ? 'Déposez les fichiers ici' : 'Ajoutez vos fichiers'}</strong><small>Glissez-déposez ou choisissez plusieurs fichiers · PDF, Office, CSV, images · 20 Mo par fichier</small></div>
+        <button type="button" className="primary-button" disabled={busy} onClick={() => inputRef.current?.click()}>{busy ? 'Envoi en cours…' : 'Choisir des fichiers'}</button>
+      </div>}
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="task-attachments-list" aria-live="polite">
-        {loading ? <p className="task-attachments-empty">Chargement des fichiers…</p> : items.length ? items.map(item => <article key={item.id}><div className="task-attachment-icon" aria-hidden="true">↧</div><div className="task-attachment-info"><strong title={item.originalName}>{item.originalName}</strong><small>{formatSize(item.sizeBytes)} · {item.uploadedByName} · {new Date(item.createdAt).toLocaleDateString('fr-FR')}</small></div><button type="button" className="secondary-button" disabled={busy} onClick={() => void download(item)}>Télécharger</button>{canManage && <button type="button" className="danger-button" disabled={busy} onClick={() => void remove(item)}>Supprimer</button>}</article>) : <div className="task-attachments-empty"><span aria-hidden="true">↧</span><strong>Aucun fichier pour le moment</strong><p>{canManage ? 'Ajoutez un document utile au suivi de la tâche.' : 'Les documents ajoutés apparaîtront ici.'}</p></div>}
+        {loading ? <p className="task-attachments-empty">Chargement des fichiers…</p> : items.length ? items.map(item => <article key={item.id}><div className="task-attachment-icon" aria-hidden="true">{item.contentType.startsWith('image/') ? '▧' : '↧'}</div><div className="task-attachment-info"><strong title={item.originalName}>{item.originalName}</strong><small>{formatSize(item.sizeBytes)} <span>·</span> {item.uploadedByName} <span>·</span> {new Date(item.createdAt).toLocaleDateString('fr-FR')}</small></div><button type="button" className="secondary-button" disabled={busy} onClick={() => void download(item)}>Télécharger</button>{canManage && <button type="button" className="danger-button" disabled={busy} onClick={() => void remove(item)}>Supprimer</button>}</article>) : <div className="task-attachments-empty"><span aria-hidden="true">↧</span><strong>Aucun document pour le moment</strong><p>{canManage ? 'Ajoutez les documents nécessaires pour que l’équipe les retrouve au même endroit.' : 'Les documents partagés pour cette tâche apparaîtront ici.'}</p></div>}
       </div>
     </section>
   </div>

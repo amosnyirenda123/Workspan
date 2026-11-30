@@ -148,6 +148,8 @@ public class AccessControlService {
             throw new BadRequestException(ErrorCode.SPRINT_MANAGE_REQUIRES_TASK_ACCESS);
         if (distinctKeys.contains("task.attachment.manage") && !distinctKeys.contains("task.view"))
             throw new BadRequestException(ErrorCode.TASK_ATTACHMENT_MANAGE_REQUIRES_VIEW);
+        if (distinctKeys.contains("meeting.manage") && !distinctKeys.contains("meeting.view"))
+            throw new BadRequestException(ErrorCode.MEETING_MANAGE_REQUIRES_VIEW);
         if (distinctKeys.stream().anyMatch(key -> !allowedAtScope(role.getScope(), key)))
             throw new BadRequestException(ErrorCode.PERMISSION_SCOPE_MISMATCH);
         if ((distinctKeys.contains("gantt.schedule.manage") || distinctKeys.contains("gantt.dependencies.manage")) && !distinctKeys.contains("gantt.view"))

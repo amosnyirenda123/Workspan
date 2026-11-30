@@ -16,6 +16,7 @@ import com.workspan.workspanbackend.repository.TaskDependencyRepository;
 import com.workspan.workspanbackend.repository.TaskRepository;
 import com.workspan.workspanbackend.repository.TaskCommentRepository;
 import com.workspan.workspanbackend.repository.TaskResourceAllocationRepository;
+import com.workspan.workspanbackend.repository.TaskDurationRequestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,14 +43,17 @@ public class TaskService {
     private final ProjectScheduleSync projectScheduleSync;
     private final TaskCommentRepository comments;
     private final TaskAttachmentService attachments;
+    private final TaskDurationRequestRepository durationRequests;
 
     public TaskService(TaskRepository tasks, ProjectRepository projects, TaskResourceAllocationRepository taskResourceAllocations,
                        TaskResourceService taskResourceService, TaskDependencyRepository dependencies, ProjectScheduleSync projectScheduleSync,
-                       TaskCommentRepository comments, TaskAttachmentService attachments) {
+                       TaskCommentRepository comments, TaskAttachmentService attachments,
+                       TaskDurationRequestRepository durationRequests) {
         this.tasks = tasks; this.projects = projects; this.taskResourceAllocations = taskResourceAllocations;
         this.taskResourceService = taskResourceService; this.dependencies = dependencies; this.projectScheduleSync = projectScheduleSync;
         this.comments = comments;
         this.attachments = attachments;
+        this.durationRequests = durationRequests;
     }
 
     public List<TaskResponse> findAll(UUID organizationId) {
@@ -131,6 +135,7 @@ public class TaskService {
             throw new ConflictException(ErrorCode.TASK_BUDGET_COMMITTED);
         dependencies.deleteAllInvolvingTask(task.getId());
         comments.deleteAllByTaskId(task.getId());
+        durationRequests.deleteAllByTaskId(task.getId());
         attachments.deleteAllForTask(task.getId(), organizationId);
         taskResourceAllocations.deleteAllByTaskId(task.getId());
         tasks.delete(task);

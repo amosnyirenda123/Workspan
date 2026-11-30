@@ -91,3 +91,57 @@
 .workload-calendar-list article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border: 1px solid var(--border, #e5e7eb); border-radius: .75rem; }
 .workload-calendar-list article div { display: grid; gap: .25rem; }
 .workload-calendar-list article small { color: var(--muted, #687386); }
+
+/* Calendar and capacity view refinements */
+.workload-manager { gap: 20px; }
+.workload-heading { padding-bottom: 18px; border-bottom: 1px solid var(--color-line, #e4e8f0); }
+.workload-heading > div:first-child { max-width: 610px; }
+.workload-heading > div:first-child > p:not(.eyebrow) { margin: 8px 0 0; color: var(--color-muted, #657087); font-size: 13px; line-height: 1.6; }
+.workload-toolbar { gap: 12px; }
+.workload-toolbar .form-field { min-width: 145px; }
+.workload-toolbar .form-field:first-child { min-width: 220px; }
+.workload-toolbar .form-field label { margin-bottom: 6px; color: #626e84; font-size: 11px; font-weight: 600; }
+.workload-toolbar input[type=date], .workload-toolbar select { height: 40px; border: 1px solid #dfe4ed; border-radius: 9px; padding: 0 11px; color: #344056; background: #fff; font-size: 12px; }
+.workload-kpis { gap: 14px; }
+.workload-kpis article { padding: 17px; border-radius: 13px; box-shadow: 0 2px 8px rgb(22 31 54 / 3%); }
+.workload-kpis span { color: #68758c; font-size: 11px; line-height: 1.4; }
+.workload-kpis strong { margin-top: 8px; color: #202a3e; font-size: 23px; letter-spacing: -.4px; }
+.workload-kpis small { color: #8490a4; font-size: 10px; line-height: 1.45; }
+.workload-heatmap { border-radius: 13px; box-shadow: 0 2px 8px rgb(22 31 54 / 3%); }
+.workload-corner, .workload-months span { color: #68758c; font-size: 10px; }
+.workload-name { height: 42px; padding: 0 14px; }
+.workload-name strong { font-size: 12px; }
+.workload-name small { color: #7d899e; font-size: 10px; }
+.workload-row { height: 42px; }
+.workload-days span { font-size: 10px; }
+.workload-cell { font-size: 10px; }
+.workload-legend { gap: 16px; color: #68758c; font-size: 11px; }
+.workload-calendar { overflow: hidden; padding: 0 22px 22px; border-radius: 15px; box-shadow: var(--shadow-card, 0 1px 2px rgb(22 31 54 / 3%), 0 8px 24px rgb(22 31 54 / 4%)); }
+.workload-calendar > .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 -22px 18px; padding: 20px 22px 16px; border-bottom: 1px solid var(--color-line, #e4e8f0); }
+.workload-calendar > .section-heading h2 { margin: 0; color: #202a3e; font-size: 16px; }
+.workload-calendar > .section-heading p { margin: 6px 0 0; color: #738097; font-size: 12px; line-height: 1.55; }
+.workload-calendar .form-grid { gap: 14px; }
+.workload-calendar .form-field label { color: #3c475d; font-size: 12px; font-weight: 600; }
+.workload-calendar .form-field small { margin-top: 5px; color: #7d889d; font-size: 11px; }
+.workload-calendar-list { gap: 8px; margin-top: 18px; }
+.workload-calendar-list article { min-height: 64px; padding: 12px 14px; border-color: #e8ebf1; border-radius: 11px; background: #fcfcfe; }
+.workload-calendar-list article strong { color: #344056; font-size: 12px; }
+.workload-calendar-list article small { color: #758198; font-size: 11px; }
+.workload-calendar-list .danger-button { min-height: 34px; font-size: 11px; }
+.workload-table { font-size: 12px; }
+.workload-table th { color: #68758c; font-size: 10px; }
+.workload-table td { padding-top: 11px; padding-bottom: 11px; }
+.workload-table td small { color: #7d899e; font-size: 10px; }
+.workload-badge { font-size: 10px; }
+
+@media (max-width: 900px) {
+  .workload-toolbar { width: 100%; }
+  .workload-toolbar .form-field:first-child { min-width: min(220px, 100%); }
+}
+
+@media (max-width: 600px) {
+  .workload-calendar { padding: 0 14px 16px; }
+  .workload-calendar > .section-heading { margin-right: -14px; margin-left: -14px; padding: 17px 14px 14px; }
+  .workload-toolbar .form-field, .workload-toolbar .form-field:first-child { min-width: 100%; }
+  .workload-calendar-list article { align-items: flex-start; }
+}

@@ -98,6 +98,16 @@ Task files are stored in MinIO, while Workspan stores only their metadata in MyS
 
 Users with task view access can list and download files. Uploading and removing attachments requires the scoped `task.attachment.manage` permission, which also requires `task.view`. The initial allowlist is PDF, TXT, CSV, PNG/JPEG, DOCX, XLSX, and PPTX. Downloads pass through the authenticated backend; MinIO credentials and public object URLs are not exposed to the browser.
 
+### Task history, extension requests, and saved filters
+
+Task history records the actor, field, and before/after values for changes made through the task API. People who can view a task can request a later end date with a reason; a user with `task.edit` can approve or reject the request. Approval extends the planned task and project end dates. Task list filters can be saved per signed-in user and browser.
+
+### Project coordination and deadline reminders
+
+Project meetings are available to users with `meeting.view` or `meeting.manage`. Meeting managers can invite employees assigned to the project; the backend blocks overlapping invitations and includes meeting time in employee capacity calculations. Invite and cancellation emails use the configured SMTP settings. Deadline reminders appear in the signed-in user's reminder center and are sent by email to assigned employees. Configure the lead time (0–30 days), schedule, and time zone with `WORKSPAN_REMINDERS_LEAD_DAYS`, `WORKSPAN_REMINDERS_CRON`, and `WORKSPAN_REMINDERS_ZONE` in `.env`.
+
+Projects can be shared with additional Workspan spaces. The project's original space remains the pilot; users in partner spaces receive the project's corresponding permissions from their space roles. This uses spaces as department/team boundaries because the current data model does not define a separate department entity.
+
 ## Workload estimates and calendars
 
 Tasks can include an effort estimate in hours in addition to story points. Workload analysis distributes that total effort among the task's assigned employees in proportion to their allocation percentages, then spreads each person's share across available days in the task's forecast period. It reports employee load and capacity in hours; equipment continues to use units. Estimates for started tasks are reduced by task progress. Tasks without an hour estimate remain visible as unestimated assignments and do not add invented load to the heatmap.

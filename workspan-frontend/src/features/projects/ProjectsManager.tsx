@@ -8,6 +8,7 @@ import type { Project, ProjectRequest, ProjectResourceAllocationRequest, Resourc
 import { ProjectResourcesPanel } from './ProjectResourcesPanel'
 import type { EffectiveAccess } from '../../api/types'
 import { canProject, canSpace } from '../../api/accessPermissions'
+import { ProjectMeetingsPanel } from './ProjectMeetingsPanel'
 
 const emptyForm: ProjectRequest = { spaceId: '', name: '', description: '', baselineStart: '', baselineEnd: '' }
 const formatDate = (value: string | null) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('fr-FR') : null
@@ -22,6 +23,8 @@ export function ProjectsManager({ onChange, access }: { onChange: () => void; ac
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [resourcesProjectId, setResourcesProjectId] = useState<string | null>(null)
+  const [sharingProjectId, setSharingProjectId] = useState<string | null>(null)
+  const [meetingsProjectId, setMeetingsProjectId] = useState<string | null>(null)
   const [addResources, setAddResources] = useState(false)
   const [poolResources, setPoolResources] = useState<Resource[]>([])
   const [resourceDrafts, setResourceDrafts] = useState<Record<string, ResourceDraft>>({})
@@ -102,6 +105,7 @@ export function ProjectsManager({ onChange, access }: { onChange: () => void; ac
   const canEdit = (project: Project) => canProject(access, project.id, project.spaceId, 'project.edit')
   const canDelete = (project: Project) => canProject(access, project.id, project.spaceId, 'project.delete')
   const canManageResources = (project: Project) => canProject(access, project.id, project.spaceId, 'project.resources.manage')
+  const canMeetings = (project: Project, key: 'meeting.view' | 'meeting.manage') => canProject(access, project.id, project.spaceId, key) || project.contributorSpaceIds.some(spaceId => canSpace(access, spaceId, key))
   const selectedResources = poolResources.filter(resource => !!resourceDrafts[resource.id])
   const invalidResourceDraft = selectedResources.some(resource => {
     const draft = resourceDrafts[resource.id]
@@ -131,8 +135,27 @@ export function ProjectsManager({ onChange, access }: { onChange: () => void; ac
       <div className="form-actions"><button className="primary-button" aria-busy={saving} disabled={saving || spaces.length === 0 || (!editingId && !canCreate) || resourcesLoading || invalidResourceDraft}>{saving ? 'Enregistrement…' : editingId ? 'Enregistrer' : 'Créer le projet'}</button>{editingId && <button type="button" className="secondary-button" onClick={() => { setEditingId(null); setResourcesProjectId(null); setForm(emptyForm) }}>Annuler</button>}</div></form>
     </section>}
     <section className="crud-list-panel" aria-live="polite">
-      {loading ? <div className="empty-state">Chargement des projets…</div> : projects.length ? projects.map(project => <article className="crud-row" key={project.id}><div className="crud-symbol blue">P</div><div className="crud-row-main"><strong>{project.name}</strong><small>{spaceName(project.spaceId)}{project.baselineStart || project.baselineEnd ? ` · Planifié : ${formatDate(project.baselineStart) ?? '?'} → ${formatDate(project.baselineEnd) ?? '?'}` : ''}{project.startDate ? ` · Réel : ${formatDate(project.startDate)} → ${formatDate(project.endDate) ?? 'en cours'}` : ''}</small></div><div className="crud-actions">{canEdit(project) && <button type="button" className="secondary-button" disabled={saving} onClick={() => edit(project)}>Modifier</button>}{canManageResources(project) && <button type="button" className="secondary-button" disabled={saving} onClick={() => setResourcesProjectId(current => current === project.id ? null : project.id)}>Ressources</button>}{canDelete(project) && <button type="button" className="danger-button" disabled={saving} onClick={() => void remove(project)}>Supprimer</button>}</div></article>) : <div className="empty-state"><strong>Aucun projet</strong><p>Choisissez un espace pour créer votre premier projet.</p></div>}
+      {loading ? <div className="empty-state">Chargement des projets…</div> : projects.length ? projects.map(project => <div className="project-list-item" key={project.id}><article className="crud-row"><div className="crud-symbol blue">P</div><div className="crud-row-main"><strong>{project.name}</strong><small>{spaceName(project.spaceId)}{project.contributorSpaceIds.length ? ` · Partagé avec ${project.contributorSpaceIds.length} espace(s)` : ''}{project.baselineStart || project.baselineEnd ? ` · Planifié : ${formatDate(project.baselineStart) ?? '?'} → ${formatDate(project.baselineEnd) ?? '?'}` : ''}{project.startDate ? ` · Réel : ${formatDate(project.startDate)} → ${formatDate(project.endDate) ?? 'en cours'}` : ''}</small></div><div className="crud-actions">{(canMeetings(project, 'meeting.view') || canMeetings(project, 'meeting.manage')) && <button type="button" className="secondary-button" disabled={saving} onClick={() => setMeetingsProjectId(current => current === project.id ? null : project.id)}>Réunions</button>}{canEdit(project) && <><button type="button" className="secondary-button" disabled={saving} onClick={() => edit(project)}>Modifier</button><button type="button" className="secondary-button" disabled={saving} onClick={() => setSharingProjectId(current => current === project.id ? null : project.id)}>Espaces partenaires</button></>}{canManageResources(project) && <button type="button" className="secondary-button" disabled={saving} onClick={() => setResourcesProjectId(current => current === project.id ? null : project.id)}>Ressources</button>}{canDelete(project) && <button type="button" className="danger-button" disabled={saving} onClick={() => void remove(project)}>Supprimer</button>}</div></article>{sharingProjectId === project.id && <ProjectContributorsPanel project={project} spaces={spaces.filter(space => space.id !== project.spaceId && canSpace(access, space.id, 'space.view'))} onClose={() => setSharingProjectId(null)} onSaved={saved => { setProjects(current => current.map(item => item.id === saved.id ? saved : item)); setSharingProjectId(null); onChange() }} />}</div>) : <div className="empty-state"><strong>Aucun projet</strong><p>Choisissez un espace pour créer votre premier projet.</p></div>}
     </section>
     {resourcesProjectId && projects.find(project => project.id === resourcesProjectId && canManageResources(project)) && <ProjectResourcesPanel key={resourcesProjectId} project={projects.find(project => project.id === resourcesProjectId)!} onClose={() => setResourcesProjectId(null)} />}
+    {meetingsProjectId && projects.find(project => project.id === meetingsProjectId) && <ProjectMeetingsPanel key={meetingsProjectId} project={projects.find(project => project.id === meetingsProjectId)!} canManage={canMeetings(projects.find(project => project.id === meetingsProjectId)!, 'meeting.manage')} onClose={() => setMeetingsProjectId(null)} />}
   </div>
+}
+
+function ProjectContributorsPanel({ project, spaces, onClose, onSaved }: { project: Project; spaces: Space[]; onClose: () => void; onSaved: (project: Project) => void }) {
+  const [selected, setSelected] = useState<string[]>(project.contributorSpaceIds)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  async function save() {
+    setSaving(true); setError('')
+    try { onSaved(await projectService.share(project.id, selected)) }
+    catch (cause) { setError(getApiErrorMessage(cause, 'Impossible de partager ce projet.')) }
+    finally { setSaving(false) }
+  }
+  return <section className="project-share-editor" aria-label={`Espaces partenaires de ${project.name}`}>
+    <div><strong>Espaces partenaires</strong><p>Les rôles de ces espaces donnent accès au projet selon leurs permissions.</p></div>
+    {spaces.length ? <div className="project-share-options">{spaces.map(space => <label key={space.id}><input type="checkbox" checked={selected.includes(space.id)} onChange={event => setSelected(current => event.target.checked ? [...current, space.id] : current.filter(id => id !== space.id))} /><span>{space.name}</span></label>)}</div> : <p className="field-hint">Aucun autre espace accessible à partager.</p>}
+    {error && <div className="alert" role="alert">{error}</div>}
+    <div className="project-share-actions"><button type="button" className="secondary-button" onClick={onClose}>Annuler</button><button type="button" className="primary-button" disabled={saving} onClick={() => void save()}>{saving ? 'Enregistrement…' : 'Enregistrer le partage'}</button></div>
+  </section>
 }

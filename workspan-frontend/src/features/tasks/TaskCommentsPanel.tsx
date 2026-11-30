@@ -15,7 +15,7 @@ export function TaskCommentsPanel({ task, canComment, onClose }: { task: Task; c
     let active = true
     Promise.all([taskService.comments(task.id), taskService.activity(task.id)])
       .then(([comments, activity]) => { if (active) { setItems(comments); setEvents(activity) } })
-      .catch(cause => { if (active) setError(getApiErrorMessage(cause, 'Unable to load task discussion.')) })
+      .catch(cause => { if (active) setError(getApiErrorMessage(cause, 'Impossible de charger la discussion de la tâche.')) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [task.id])
@@ -26,19 +26,19 @@ export function TaskCommentsPanel({ task, canComment, onClose }: { task: Task; c
       const item = await taskService.addComment(task.id, body)
       setItems(current => [...current, item]); setBody('')
       setEvents(await taskService.activity(task.id))
-    } catch (cause) { setError(getApiErrorMessage(cause, 'Unable to add the comment.')) }
+    } catch (cause) { setError(getApiErrorMessage(cause, 'Impossible d’ajouter le commentaire.')) }
     finally { setSaving(false) }
   }
 
   return <div className="task-comments-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <section className="task-comments-panel" role="dialog" aria-modal="true" aria-labelledby="task-comments-title">
-      <header><div><span className="task-workspace-eyebrow">DISCUSSION AND HISTORY</span><h2 id="task-comments-title">{task.name}</h2><p>Team comments and recent changes</p></div><button type="button" aria-label="Close" onClick={onClose}>×</button></header>
-      <div className="task-comments-list">{loading ? <p>Loading…</p> : <>
-        <section><h3>Comments</h3>{items.length ? items.map(item => <article key={item.id}><div><strong>{item.authorName}</strong><time>{new Date(item.createdAt).toLocaleString('en-GB')}</time></div><p>{item.body}</p></article>) : <p className="task-comments-empty">No comments yet.</p>}</section>
-        <section className="task-activity-list"><h3>Activity</h3>{events.length ? events.map(item => <article key={item.id}><div><strong>{item.actorName}</strong><time>{new Date(item.createdAt).toLocaleString('en-GB')}</time></div><p>{item.summary}</p></article>) : <p>No activity recorded.</p>}</section>
+      <header><div><span className="task-workspace-eyebrow">SUIVI DE LA TÂCHE</span><h2 id="task-comments-title">{task.name}</h2><p>Échangez avec l’équipe et consultez les modifications.</p></div><button type="button" aria-label="Fermer" onClick={onClose}>×</button></header>
+      <div className="task-comments-list">{loading ? <p>Chargement…</p> : <>
+        <section><h3>Discussion</h3>{items.length ? items.map(item => <article key={item.id}><div><strong>{item.authorName}</strong><time>{new Date(item.createdAt).toLocaleString('fr-FR')}</time></div><p>{item.body}</p></article>) : <p className="task-comments-empty">Aucun commentaire pour le moment.</p>}</section>
+        <section className="task-activity-list"><h3>Historique des modifications</h3>{events.length ? events.map(item => <article key={item.id}><div><strong>{item.actorName}</strong><time>{new Date(item.createdAt).toLocaleString('fr-FR')}</time></div><p>{item.summary}</p>{item.fieldName && <div className="task-activity-change"><span>{item.fieldName}</span><div><del>{item.oldValue ?? '—'}</del><span aria-hidden="true">→</span><strong>{item.newValue ?? '—'}</strong></div></div>}</article>) : <p>Aucune activité enregistrée.</p>}</section>
       </>}</div>
       {error && <div className="alert" role="alert">{error}</div>}
-      {canComment && <form onSubmit={submit}><label htmlFor="task-comment-body">Add a comment</label><textarea id="task-comment-body" maxLength={2000} required value={body} onChange={event => setBody(event.target.value)} placeholder="Write a comment…"/><button className="primary-button" disabled={saving || !body.trim()}>{saving ? 'Sending…' : 'Post comment'}</button></form>}
+      {canComment && <form onSubmit={submit}><label htmlFor="task-comment-body">Ajouter un commentaire</label><textarea id="task-comment-body" maxLength={2000} required value={body} onChange={event => setBody(event.target.value)} placeholder="Écrivez votre message…"/><button className="primary-button" disabled={saving || !body.trim()}>{saving ? 'Envoi…' : 'Publier'}</button></form>}
     </section>
   </div>
 }

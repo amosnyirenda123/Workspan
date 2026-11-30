@@ -2,6 +2,7 @@ package com.workspan.workspanbackend.controller;
 
 import com.workspan.workspanbackend.dto.ProjectRequest;
 import com.workspan.workspanbackend.dto.ProjectResponse;
+import com.workspan.workspanbackend.dto.ProjectContributorRequest;
 import com.workspan.workspanbackend.service.ProjectService;
 import com.workspan.workspanbackend.service.WorkspaceAccess;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,7 +28,7 @@ public class ProjectController {
     @GetMapping @Operation(summary = "Lister les projets de l’organisation")
     public List<ProjectResponse> findAll(HttpSession session) {
         UUID userId = access.userId(session); UUID organizationId = access.organizationId(session);
-        return projects.findAll(organizationId).stream().filter(project -> java.util.List.of("project.view", "project.edit", "project.delete", "project.resources.manage", "task.view", "task.view.kanban", "task.view.scrum", "task.create", "task.edit", "task.delete", "gantt.view", "workload.view", "access.manage", "analytics.view")
+        return projects.findAll(organizationId).stream().filter(project -> java.util.List.of("project.view", "project.edit", "project.delete", "project.resources.manage", "task.view", "task.view.kanban", "task.view.scrum", "task.create", "task.edit", "task.delete", "meeting.view", "meeting.manage", "gantt.view", "workload.view", "access.manage", "analytics.view")
                 .stream().anyMatch(key -> access.hasProjectPermission(userId, organizationId, project.spaceId(), project.id(), key))).toList();
     }
 
@@ -43,6 +44,13 @@ public class ProjectController {
         ProjectResponse existing = projects.findById(id, organizationId);
         if (!existing.spaceId().equals(request.spaceId())) access.requireSpacePermission(session, request.spaceId(), "project.create");
         return projects.update(id, organizationId, request);
+    }
+
+    @PutMapping("/{id}/contributors") @Operation(summary = "Partager un projet avec d’autres espaces")
+    public ProjectResponse contributors(@PathVariable UUID id, @Valid @RequestBody ProjectContributorRequest request, HttpSession session) {
+        UUID organizationId = access.requireProjectPermission(session, id, "project.edit");
+        request.spaceIds().stream().distinct().forEach(spaceId -> access.requireSpacePermission(session, spaceId, "space.view"));
+        return projects.updateContributors(id, organizationId, request.spaceIds());
     }
 
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @Operation(summary = "Supprimer un projet")

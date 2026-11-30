@@ -11,6 +11,7 @@ import com.workspan.workspanbackend.repository.SpaceRoleAssignmentRepository;
 import com.workspan.workspanbackend.repository.ProjectRoleAssignmentRepository;
 import com.workspan.workspanbackend.repository.SpaceRepository;
 import com.workspan.workspanbackend.repository.ProjectRepository;
+import com.workspan.workspanbackend.repository.ProjectSpaceContributorRepository;
 import com.workspan.workspanbackend.entity.Space;
 import com.workspan.workspanbackend.entity.Project;
 import jakarta.servlet.http.HttpSession;
@@ -28,16 +29,18 @@ public class WorkspaceAccess {
     private final ProjectRoleAssignmentRepository projectAssignments;
     private final SpaceRepository spaces;
     private final ProjectRepository projects;
+    private final ProjectSpaceContributorRepository contributors;
 
     public WorkspaceAccess(AuthService auth, OrganizationRoleAssignmentRepository assignments,
                            SpaceRoleAssignmentRepository spaceAssignments, ProjectRoleAssignmentRepository projectAssignments,
-                           SpaceRepository spaces, ProjectRepository projects) {
+                           SpaceRepository spaces, ProjectRepository projects, ProjectSpaceContributorRepository contributors) {
         this.auth = auth;
         this.assignments = assignments;
         this.spaceAssignments = spaceAssignments;
         this.projectAssignments = projectAssignments;
         this.spaces = spaces;
         this.projects = projects;
+        this.contributors = contributors;
     }
 
     public UUID organizationId(HttpSession session) {
@@ -141,7 +144,9 @@ public class WorkspaceAccess {
 
     public boolean hasProjectPermission(UUID userId, UUID organizationId, UUID spaceId, UUID projectId, String permissionKey) {
         return hasSpacePermission(userId, organizationId, spaceId, permissionKey)
-                || projectAssignments.hasPermission(userId, projectId, permissionKey);
+                || projectAssignments.hasPermission(userId, projectId, permissionKey)
+                || contributors.findAllByProjectIdOrderBySpaceNameAsc(projectId).stream()
+                    .anyMatch(contributor -> hasSpacePermission(userId, organizationId, contributor.getSpace().getId(), permissionKey));
     }
 
     public boolean hasProjectPermissionById(UUID userId, UUID organizationId, UUID projectId, String permissionKey) {
@@ -154,8 +159,12 @@ public class WorkspaceAccess {
         return List.of("space.view", "space.edit", "space.delete", "project.create", "employee.view", "employee.create", "employee.manage_accounts", "resource.pool.view", "resource.pool.manage", "analytics.view", "workload.view")
                 .stream().anyMatch(key -> hasSpacePermission(userId, organizationId, spaceId, key))
                 || projects.findAllBySpaceIdOrderByNameAsc(spaceId).stream()
-                .anyMatch(project -> List.of("project.view", "project.edit", "project.delete", "project.resources.manage", "task.view", "task.view.kanban", "task.view.scrum", "task.create", "task.edit", "task.delete", "gantt.view", "workload.view", "access.manage", "analytics.view")
-                        .stream().anyMatch(key -> hasProjectPermission(userId, organizationId, spaceId, project.getId(), key)));
+                .anyMatch(project -> List.of("project.view", "project.edit", "project.delete", "project.resources.manage", "task.view", "task.view.kanban", "task.view.scrum", "task.create", "task.edit", "task.delete", "meeting.view", "meeting.manage", "gantt.view", "workload.view", "access.manage", "analytics.view")
+                        .stream().anyMatch(key -> hasProjectPermission(userId, organizationId, spaceId, project.getId(), key)))
+                || contributors.findAllBySpaceId(spaceId).stream()
+                    .anyMatch(contributor -> List.of("project.view", "task.view", "task.view.kanban", "task.view.scrum", "task.create", "task.edit", "task.delete", "meeting.view", "meeting.manage", "gantt.view", "workload.view", "project.resources.manage")
+                        .stream().anyMatch(key -> hasSpacePermission(userId, organizationId, spaceId, key)
+                                || projectAssignments.hasPermission(userId, contributor.getProject().getId(), key)));
     }
 
     public void requireScopeManager(HttpSession session, RoleScope scope, UUID scopeId) {

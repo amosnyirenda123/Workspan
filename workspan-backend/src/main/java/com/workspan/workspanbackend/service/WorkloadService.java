@@ -13,14 +13,17 @@ import com.workspan.workspanbackend.entity.EquipmentResource;
 import com.workspan.workspanbackend.entity.HumanResource;
 import com.workspan.workspanbackend.entity.Project;
 import com.workspan.workspanbackend.entity.ProjectResourceAllocation;
+import com.workspan.workspanbackend.entity.ProjectMeeting;
 import com.workspan.workspanbackend.entity.Resource;
 import com.workspan.workspanbackend.entity.ResourceType;
 import com.workspan.workspanbackend.entity.Task;
 import com.workspan.workspanbackend.entity.TaskResourceAllocation;
 import com.workspan.workspanbackend.entity.TaskStatus;
+import com.workspan.workspanbackend.entity.UserAccount;
 import com.workspan.workspanbackend.entity.WorkCalendarException;
 import com.workspan.workspanbackend.repository.ProjectRepository;
 import com.workspan.workspanbackend.repository.ProjectResourceAllocationRepository;
+import com.workspan.workspanbackend.repository.ProjectMeetingRepository;
 import com.workspan.workspanbackend.repository.ResourceRepository;
 import com.workspan.workspanbackend.repository.TaskRepository;
 import com.workspan.workspanbackend.repository.TaskResourceAllocationRepository;
@@ -30,6 +33,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.DayOfWeek;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -72,12 +77,20 @@ public class WorkloadService {
     private final WorkCalendarExceptionRepository calendarExceptions;
     private final GanttService gantt;
     private final TaskService taskService;
+    private final ProjectMeetingRepository meetings;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkloadService(ProjectRepository projects, ResourceRepository resources, TaskRepository tasks,
+                           TaskResourceAllocationRepository taskAllocations, ProjectResourceAllocationRepository projectAllocations,
+                           WorkCalendarExceptionRepository calendarExceptions, GanttService gantt, TaskService taskService, ProjectMeetingRepository meetings) {
+        this.projects = projects; this.resources = resources; this.tasks = tasks; this.taskAllocations = taskAllocations;
+        this.projectAllocations = projectAllocations; this.calendarExceptions = calendarExceptions; this.gantt = gantt; this.taskService = taskService; this.meetings = meetings;
+    }
 
     public WorkloadService(ProjectRepository projects, ResourceRepository resources, TaskRepository tasks,
                            TaskResourceAllocationRepository taskAllocations, ProjectResourceAllocationRepository projectAllocations,
                            WorkCalendarExceptionRepository calendarExceptions, GanttService gantt, TaskService taskService) {
-        this.projects = projects; this.resources = resources; this.tasks = tasks; this.taskAllocations = taskAllocations;
-        this.projectAllocations = projectAllocations; this.calendarExceptions = calendarExceptions; this.gantt = gantt; this.taskService = taskService;
+        this(projects, resources, tasks, taskAllocations, projectAllocations, calendarExceptions, gantt, taskService, null);
     }
 
     // ================================================================== analysis
@@ -496,6 +509,23 @@ public class WorkloadService {
 
     private Context context(UUID spaceId, LocalDate today) {
         Context context = new Context(spaceId);
+        if (meetings != null) {
+            Instant from = today.minusDays(7).atStartOfDay(ZoneId.systemDefault()).toInstant();
+            Instant to = today.plusDays(367).atStartOfDay(ZoneId.systemDefault()).toInstant();
+            for (ProjectMeeting meeting : meetings.findAllByProjectSpaceIdAndStartsAtBeforeAndEndsAtAfter(spaceId, to, from)) {
+                LocalDate day = meeting.getStartsAt().atZone(ZoneId.systemDefault()).toLocalDate();
+                LocalDate lastDay = meeting.getEndsAt().minusNanos(1).atZone(ZoneId.systemDefault()).toLocalDate();
+                for (LocalDate current = day; !current.isAfter(lastDay); current = current.plusDays(1)) {
+                    Instant dayStart = current.atStartOfDay(ZoneId.systemDefault()).toInstant();
+                    Instant dayEnd = current.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
+                    int minutes = (int) Math.max(0, java.time.Duration.between(meeting.getStartsAt().isAfter(dayStart) ? meeting.getStartsAt() : dayStart,
+                            meeting.getEndsAt().isBefore(dayEnd) ? meeting.getEndsAt() : dayEnd).toMinutes());
+                    for (UserAccount attendee : meeting.getAttendees()) {
+                        context.meetingMinutes.computeIfAbsent(attendee.getId(), id -> new HashMap<>()).merge(current, minutes, Integer::sum);
+                    }
+                }
+            }
+        }
         for (WorkCalendarException exception : calendarExceptions.findAllBySpaceIdOrderByDateAsc(spaceId)) {
             if (exception.getResource() == null) context.sharedCalendar.put(exception.getDate(), exception);
             else context.personalCalendar.computeIfAbsent(exception.getResource().getId(), id -> new HashMap<>()).put(exception.getDate(), exception);
@@ -566,9 +596,15 @@ public class WorkloadService {
         if (resource instanceof EquipmentResource equipment) return equipment.getQuantity() == null ? 0 : equipment.getQuantity();
         WorkCalendarException exception = context.personalCalendar.getOrDefault(resource.getId(), Map.of()).get(date);
         if (exception == null) exception = context.sharedCalendar.get(date);
-        if (exception != null) return exception.getAvailableHours().multiply(java.math.BigDecimal.valueOf(60)).setScale(0, RoundingMode.HALF_UP).intValue();
-        DayOfWeek day = date.getDayOfWeek();
-        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? 0 : 8 * 60;
+        int available;
+        if (exception != null) available = exception.getAvailableHours().multiply(java.math.BigDecimal.valueOf(60)).setScale(0, RoundingMode.HALF_UP).intValue();
+        else {
+            DayOfWeek day = date.getDayOfWeek();
+            available = day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? 0 : 8 * 60;
+        }
+        if (resource instanceof HumanResource human && human.getUser() != null)
+            available = Math.max(0, available - context.meetingMinutes.getOrDefault(human.getUser().getId(), Map.of()).getOrDefault(date, 0));
+        return available;
     }
 
     private int availableWorkdays(Resource resource, long start, long end, Context context) {
@@ -582,6 +618,8 @@ public class WorkloadService {
         }
         Set<LocalDate> changedDates = new HashSet<>(context.sharedCalendar.keySet());
         changedDates.addAll(context.personalCalendar.getOrDefault(resource.getId(), Map.of()).keySet());
+        if (resource instanceof HumanResource human && human.getUser() != null)
+            changedDates.addAll(context.meetingMinutes.getOrDefault(human.getUser().getId(), Map.of()).keySet());
         for (LocalDate changed : changedDates) {
             long epoch = changed.toEpochDay();
             if (epoch < start || epoch > end) continue;
@@ -664,6 +702,7 @@ public class WorkloadService {
         final List<Item> items = new ArrayList<>();
         final Map<LocalDate, WorkCalendarException> sharedCalendar = new HashMap<>();
         final Map<UUID, Map<LocalDate, WorkCalendarException>> personalCalendar = new HashMap<>();
+        final Map<UUID, Map<LocalDate, Integer>> meetingMinutes = new HashMap<>();
 
         Context(UUID spaceId) { this.spaceId = spaceId; }
 
