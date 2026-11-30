@@ -65,6 +65,7 @@ export type SprintRequest = { projectId: string; name: string; goal?: string | n
 export type TaskRequest = { projectId: string; name: string; status: TaskStatus; priority: TaskPriority; estimatePoints: number | null; dueDate: string | null; baselineStart?: string | null; baselineEnd?: string | null; startDate?: string | null; endDate?: string | null; progress?: number | null }
 export type TaskComment = { id: string; taskId: string; authorId: string; authorName: string; body: string; createdAt: string }
 export type TaskActivity = { id: string; taskId: string; projectId: string; actorId: string | null; actorName: string; action: string; summary: string; createdAt: string }
+export type TaskAttachment = { id: string; taskId: string; originalName: string; contentType: string; sizeBytes: number; uploadedByName: string; createdAt: string }
 
 export type DependencyType = 'FINISH_TO_START' | 'START_TO_START' | 'FINISH_TO_FINISH' | 'START_TO_FINISH'
 export type TaskDependency = { id: string; predecessorTaskId: string; predecessorName: string; successorTaskId: string; successorName: string; type: DependencyType; lag: number }

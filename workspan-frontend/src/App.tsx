@@ -74,7 +74,7 @@ function App() {
     || Object.values(effectiveAccess?.projectPermissions ?? {}).some(permissions => permissions.includes(key)))
   const canUseSpaces = hasWorkspacePermission(['space.view', 'space.create', 'space.edit', 'space.delete', 'project.create'])
   const canUseProjects = hasWorkspacePermission(['project.view', 'project.create', 'project.edit', 'project.delete', 'project.resources.manage'])
-  const canUseTasks = hasWorkspacePermission(['task.view', 'task.view.kanban', 'task.view.scrum', 'task.create', 'task.edit', 'task.delete', 'task.comment', 'task.sprint.manage', 'project.resources.manage'])
+  const canUseTasks = hasWorkspacePermission(['task.view', 'task.view.kanban', 'task.view.scrum', 'task.create', 'task.edit', 'task.delete', 'task.comment', 'task.attachment.manage', 'task.sprint.manage', 'project.resources.manage'])
   const canUseResources = hasWorkspacePermission(['resource.pool.view', 'resource.pool.manage'])
   const canUseAccessManagement = hasWorkspacePermission(['access.manage'])
   const canUseAnalytics = hasWorkspacePermission(['analytics.view'])

@@ -157,6 +157,13 @@ const MESSAGES: Record<string, Message> = {
 
   // tasks & task resources
   TASK_NOT_FOUND: 'Cette tâche est introuvable. Elle a peut-être été supprimée.',
+  TASK_ATTACHMENT_NOT_FOUND: 'Cette pièce jointe est introuvable. Elle a peut-être été supprimée.',
+  ATTACHMENT_NAME_INVALID: 'Le nom du fichier n’est pas valide.',
+  ATTACHMENT_EMPTY: 'Choisissez un fichier qui n’est pas vide.',
+  ATTACHMENT_TYPE_NOT_ALLOWED: 'Ce type de fichier n’est pas autorisé.',
+  ATTACHMENT_TOO_LARGE: 'Le fichier dépasse la limite de taille autorisée.',
+  ATTACHMENT_STORAGE_UNAVAILABLE: 'Le stockage des fichiers est momentanément indisponible.',
+  TASK_ATTACHMENT_MANAGE_REQUIRES_VIEW: 'La gestion des pièces jointes nécessite aussi le droit de consulter les tâches.',
   TASK_RESOURCE_NOT_FOUND: 'Cette ressource n’est pas affectée à cette tâche.',
   TASK_HAS_DEPENDENCIES: 'Supprimez les dépendances de cette tâche avant de la déplacer vers un autre projet.',
   TASK_BUDGET_COMMITTED: 'Une tâche terminée ayant consommé du budget ne peut pas être supprimée.',

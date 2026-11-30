@@ -41,13 +41,15 @@ public class TaskService {
     private final TaskDependencyRepository dependencies;
     private final ProjectScheduleSync projectScheduleSync;
     private final TaskCommentRepository comments;
+    private final TaskAttachmentService attachments;
 
     public TaskService(TaskRepository tasks, ProjectRepository projects, TaskResourceAllocationRepository taskResourceAllocations,
                        TaskResourceService taskResourceService, TaskDependencyRepository dependencies, ProjectScheduleSync projectScheduleSync,
-                       TaskCommentRepository comments) {
+                       TaskCommentRepository comments, TaskAttachmentService attachments) {
         this.tasks = tasks; this.projects = projects; this.taskResourceAllocations = taskResourceAllocations;
         this.taskResourceService = taskResourceService; this.dependencies = dependencies; this.projectScheduleSync = projectScheduleSync;
         this.comments = comments;
+        this.attachments = attachments;
     }
 
     public List<TaskResponse> findAll(UUID organizationId) {
@@ -129,6 +131,7 @@ public class TaskService {
             throw new ConflictException(ErrorCode.TASK_BUDGET_COMMITTED);
         dependencies.deleteAllInvolvingTask(task.getId());
         comments.deleteAllByTaskId(task.getId());
+        attachments.deleteAllForTask(task.getId(), organizationId);
         taskResourceAllocations.deleteAllByTaskId(task.getId());
         tasks.delete(task);
         tasks.flush();

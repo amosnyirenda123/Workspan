@@ -135,6 +135,13 @@ public enum ErrorCode {
 
     // ---------------------------------------------------------------- tasks & task resources
     TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "Task not found"),
+    TASK_ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Task attachment not found"),
+    ATTACHMENT_NAME_INVALID(HttpStatus.BAD_REQUEST, "The attachment filename is invalid"),
+    ATTACHMENT_EMPTY(HttpStatus.BAD_REQUEST, "Choose a non-empty file"),
+    ATTACHMENT_TYPE_NOT_ALLOWED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "This attachment type is not allowed"),
+    ATTACHMENT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The attachment exceeds the configured size limit"),
+    ATTACHMENT_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "The attachment storage service is unavailable"),
+    TASK_ATTACHMENT_MANAGE_REQUIRES_VIEW(HttpStatus.BAD_REQUEST, "Managing task attachments requires task.view"),
     TASK_RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "Task resource assignment not found"),
     TASK_HAS_DEPENDENCIES(HttpStatus.CONFLICT, "Remove this task's dependencies before moving it to another project"),
     TASK_BUDGET_COMMITTED(HttpStatus.CONFLICT, "A completed task with committed budget cannot be deleted"),

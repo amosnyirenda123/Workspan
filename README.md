@@ -91,3 +91,9 @@ XP planning, releases, pair programming, and combining multiple project methods 
 ## Deployment configuration
 
 Local Docker Compose keeps Hibernate schema updates enabled for developer setup. For production, activate the prod Spring profile. It switches Hibernate to schema validation, requires the database schema to be provisioned before startup, enables secure HTTP-only session cookies, and suppresses framework error details. A versioned database migration pipeline should be added before production rollout.
+
+## Task attachments
+
+Task files are stored in MinIO, while Workspan stores only their metadata in MySQL. Start the local stack with `docker compose up --build`; MinIO's S3 API is exposed on `http://localhost:9000` and its console on `http://localhost:9001`. Compose uses a digest-pinned, source-built MinIO image (`RELEASE.2025-10-15T17-29-55Z`) so local setup does not depend on the withdrawn upstream prebuilt image. The persistent `workspan_minio_data` volume keeps uploads across container restarts. Local console credentials default to `workspan_minio` / `workspan_minio_local_password`; override `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` through the environment for shared deployments. The default per-file limit is 20 MiB (`WORKSPAN_ATTACHMENT_MAX_SIZE`), and the request limit is configurable through `WORKSPAN_ATTACHMENT_MAX_REQUEST_SIZE`.
+
+Users with task view access can list and download files. Uploading and removing attachments requires the scoped `task.attachment.manage` permission, which also requires `task.view`. The initial allowlist is PDF, TXT, CSV, PNG/JPEG, DOCX, XLSX, and PPTX. Downloads pass through the authenticated backend; MinIO credentials and public object URLs are not exposed to the browser.

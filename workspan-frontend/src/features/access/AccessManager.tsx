@@ -97,13 +97,14 @@ export function AccessManager() {
     if (permissions.has('gantt.schedule.manage') || permissions.has('gantt.dependencies.manage')) permissions.add('gantt.view')
     if (permissions.has('organization.edit')) permissions.add('organization.view')
     if (permissions.has('task.sprint.manage')) { permissions.add('task.view.scrum'); permissions.add('task.edit') }
+    if (permissions.has('task.attachment.manage')) permissions.add('task.view')
     setEditingId(role.id); setRoleName(role.name); setSelectedPermissions([...permissions]); setError('')
   }
 
   function togglePermission(key: string, checked: boolean) {
     const requiredView = key === 'workload.manage' ? 'workload.view'
       : key === 'gantt.schedule.manage' || key === 'gantt.dependencies.manage' ? 'gantt.view'
-        : key === 'organization.edit' ? 'organization.view' : null
+        : key === 'organization.edit' ? 'organization.view' : key === 'task.attachment.manage' ? 'task.view' : null
     const dependentPermissions = key === 'workload.view' ? ['workload.manage']
       : key === 'gantt.view' ? ['gantt.schedule.manage', 'gantt.dependencies.manage']
         : key === 'organization.view' ? ['organization.edit'] : []
@@ -111,6 +112,7 @@ export function AccessManager() {
       const required = key === 'task.sprint.manage' ? ['task.view.scrum', 'task.edit'] : requiredView ? [requiredView] : []
       const dependents = key === 'task.view.scrum' || key === 'task.edit'
         ? ['task.sprint.manage'] : dependentPermissions
+      if (key === 'task.view') dependents.push('task.attachment.manage')
       const next = checked ? [...current, key, ...required]
         : [ ...current.filter(item => item !== key && !(dependents.includes(item) && !checked)) ]
       return [...new Set(next)]

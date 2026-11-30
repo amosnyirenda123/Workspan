@@ -68,6 +68,7 @@ public final class PermissionCatalog {
             define("task.view.kanban", "View Kanban boards", "See tasks arranged by status in Kanban columns.", ALL_SCOPES),
             define("task.view.scrum", "View Scrum boards", "See the backlog and sprint work organized by status.", ALL_SCOPES),
             define("task.comment", "Comment on tasks", "Read and add discussion comments to tasks.", ALL_SCOPES),
+            define("task.attachment.manage", "Manage task attachments", "Upload and remove files attached to tasks.", ALL_SCOPES),
             define("task.sprint.manage", "Manage sprints", "Create and plan sprints and assign backlog tasks to them.", ALL_SCOPES),
             define("task.create", "Create tasks", "Add tasks to accessible projects.", ALL_SCOPES),
             define("task.edit", "Edit tasks", "Update tasks, their status, planned and actual dates.", ALL_SCOPES),
