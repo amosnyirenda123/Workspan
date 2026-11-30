@@ -1,5 +1,5 @@
 import { apiClient, type RequestSignal } from './http'
-import type { LevelingAction, LevelingProposal, Workload, WorkloadCandidate } from './types'
+import type { LevelingAction, LevelingProposal, WorkCalendarException, Workload, WorkloadCandidate } from './types'
 
 const id = (value: string) => encodeURIComponent(value)
 const period = (from?: string, to?: string) => {
@@ -23,4 +23,7 @@ export const workloadService = {
   async candidates(taskId: string, resourceId: string): Promise<WorkloadCandidate[]> { return (await apiClient.get<WorkloadCandidate[]>(`/workload/tasks/${id(taskId)}/resources/${id(resourceId)}/candidates`)).data },
   async reassign(taskId: string, fromResourceId: string, toResourceId: string): Promise<void> { await apiClient.post('/workload/reassign', { taskId, fromResourceId, toResourceId }) },
   async shift(taskId: string, days: number): Promise<void> { await apiClient.post('/workload/shift', { taskId, days }) },
+  async calendar(spaceId: string): Promise<WorkCalendarException[]> { return (await apiClient.get<WorkCalendarException[]>(`/workload/spaces/${id(spaceId)}/calendar`)).data },
+  async saveCalendar(spaceId: string, value: { date: string; resourceId: string | null; availableHours: number; description: string | null }): Promise<WorkCalendarException> { return (await apiClient.post<WorkCalendarException>(`/workload/spaces/${id(spaceId)}/calendar`, value)).data },
+  async removeCalendar(spaceId: string, exceptionId: string): Promise<void> { await apiClient.delete(`/workload/spaces/${id(spaceId)}/calendar/${id(exceptionId)}`) },
 }

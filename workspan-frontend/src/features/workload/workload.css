@@ -7,7 +7,7 @@
 .workload-notice { background: #e8f7f3; border: 1px solid #bfe7dd; color: #1f6f61; border-radius: 8px; padding: 10px 14px; font-size: 11px; }
 .workload-warning { color: #9a5a0c !important; }
 
-.workload-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.workload-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .workload-kpis article { min-width: 0; background: #fff; border: 1px solid #eceef3; border-radius: 10px; padding: 14px; }
 .workload-kpis span, .workload-kpis strong, .workload-kpis small { display: block; }
 .workload-kpis span { font-size: 10px; color: #858b9b; }
@@ -38,6 +38,7 @@
 .workload-cell.cell-low { background: #dcefe9; color: #1f6f61; }
 .workload-cell.cell-full { background: #f8dfb7; color: #8a520b; }
 .workload-cell.cell-over { background: #f3b4bf; color: #8e1f30; }
+.workload-cell.non-working { background: #f3f4f7; color: #969cab; }
 .workload-cell.today { box-shadow: inset 2px 0 0 #d9485f, inset -2px 0 0 #d9485f; }
 
 .workload-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 10px; color: #858b9b; }
@@ -85,3 +86,8 @@
   .workload-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workload-heatmap { grid-template-columns: 130px minmax(0, 1fr); }
 }
+.workload-calendar { margin: 1rem 0; }
+.workload-calendar-list { display: grid; gap: .5rem; margin-top: 1rem; }
+.workload-calendar-list article { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border: 1px solid var(--border, #e5e7eb); border-radius: .75rem; }
+.workload-calendar-list article div { display: grid; gap: .25rem; }
+.workload-calendar-list article small { color: var(--muted, #687386); }

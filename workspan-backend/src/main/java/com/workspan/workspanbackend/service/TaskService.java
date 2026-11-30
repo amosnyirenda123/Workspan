@@ -66,7 +66,7 @@ public class TaskService {
         Task task = new Task(project, request.name().trim());
         task.setStatus(request.status());
         task.setPriority(request.priority() == null ? com.workspan.workspanbackend.entity.TaskPriority.NORMAL : request.priority());
-        task.setEstimatePoints(request.estimatePoints()); task.setDueDate(request.dueDate());
+        task.setEstimatePoints(request.estimatePoints()); task.setEstimateHours(request.estimateHours()); task.setDueDate(request.dueDate());
         schedule.applyTo(task);
         Task saved = tasks.save(task);
         projectScheduleSync.refreshActualDates(project);
@@ -90,7 +90,7 @@ public class TaskService {
         task.setName(request.name().trim());
         task.setStatus(request.status());
         if (request.priority() != null) task.setPriority(request.priority());
-        task.setEstimatePoints(request.estimatePoints()); task.setDueDate(request.dueDate());
+        task.setEstimatePoints(request.estimatePoints()); task.setEstimateHours(request.estimateHours()); task.setDueDate(request.dueDate());
         schedule.applyTo(task);
         Task saved = tasks.save(task);
         projectScheduleSync.refreshActualDates(targetProject);
@@ -190,7 +190,7 @@ public class TaskService {
 
     TaskResponse response(Task task) {
         return new TaskResponse(task.getId(), task.getProject().getId(), task.getSprint() == null ? null : task.getSprint().getId(), task.getName(), task.getStatus(),
-                task.getPriority(), task.getEstimatePoints(), task.getDueDate(),
+                task.getPriority(), task.getEstimatePoints(), task.getEstimateHours(), task.getDueDate(),
                 task.getBaselineStart(), task.getBaselineEnd(), task.getStartDate(), task.getEndDate(), task.getProgress(), task.getCreatedAt());
     }
 

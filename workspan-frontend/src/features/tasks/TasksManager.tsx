@@ -10,7 +10,7 @@ import type { Project, Task, TaskRequest, TaskStatus } from '../../api/types'
 import type { EffectiveAccess } from '../../api/types'
 import { canProject } from '../../api/accessPermissions'
 
-const emptyForm: TaskRequest = { projectId: '', name: '', status: 'TODO', priority: 'NORMAL', estimatePoints: null, dueDate: '', baselineStart: '', baselineEnd: '', startDate: '', endDate: '', progress: 0 }
+const emptyForm: TaskRequest = { projectId: '', name: '', status: 'TODO', priority: 'NORMAL', estimatePoints: null, estimateHours: null, dueDate: '', baselineStart: '', baselineEnd: '', startDate: '', endDate: '', progress: 0 }
 const formatDate = (value: string | null | undefined) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('fr-FR') : null
 const statusLabels: Record<TaskStatus, string> = { TODO: 'À faire', STARTED: 'En cours', BLOCKED: 'Bloquée', DONE: 'Terminée' }
 const statusOrder: TaskStatus[] = ['TODO', 'STARTED', 'BLOCKED', 'DONE']
@@ -55,7 +55,7 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
   }
 
   function edit(task: Task) {
-    setForm({ projectId: task.projectId, name: task.name, status: task.status, priority: task.priority, estimatePoints: task.estimatePoints, dueDate: task.dueDate ?? '', baselineStart: task.baselineStart ?? '', baselineEnd: task.baselineEnd ?? '', startDate: task.startDate ?? '', endDate: task.endDate ?? '', progress: task.progress })
+    setForm({ projectId: task.projectId, name: task.name, status: task.status, priority: task.priority, estimatePoints: task.estimatePoints, estimateHours: task.estimateHours, dueDate: task.dueDate ?? '', baselineStart: task.baselineStart ?? '', baselineEnd: task.baselineEnd ?? '', startDate: task.startDate ?? '', endDate: task.endDate ?? '', progress: task.progress })
     setEditingId(task.id); setShowTaskForm(true); setError('')
   }
 
@@ -102,7 +102,7 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
     if (!canEdit(task) || task.status === status) return
     setSaving(true); setError('')
     try {
-      const saved = await taskService.update(task.id, { projectId: task.projectId, name: task.name, status, priority: task.priority, estimatePoints: task.estimatePoints, dueDate: task.dueDate, baselineStart: task.baselineStart, baselineEnd: task.baselineEnd, startDate: task.startDate, endDate: task.endDate, progress: task.progress })
+      const saved = await taskService.update(task.id, { projectId: task.projectId, name: task.name, status, priority: task.priority, estimatePoints: task.estimatePoints, estimateHours: task.estimateHours, dueDate: task.dueDate, baselineStart: task.baselineStart, baselineEnd: task.baselineEnd, startDate: task.startDate, endDate: task.endDate, progress: task.progress })
       setTasks(current => current.map(item => item.id === saved.id ? saved : item)); onChange()
     } catch (cause) { setError(getApiErrorMessage(cause, 'Impossible de modifier le statut de cette tâche.')) }
     finally { setSaving(false) }
@@ -129,6 +129,7 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
         <div className="form-field full-width"><label htmlFor="task-status">Statut</label><select id="task-status" value={form.status} onChange={event => setForm({ ...form, status: event.target.value as TaskStatus })}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div className="form-field"><label htmlFor="task-priority">Priorité</label><select id="task-priority" value={form.priority} onChange={event => setForm({ ...form, priority: event.target.value as TaskRequest['priority'] })}><option value="LOW">Basse</option><option value="NORMAL">Normale</option><option value="HIGH">Haute</option><option value="URGENT">Urgente</option></select></div>
         <div className="form-field"><label htmlFor="task-estimate">Estimation (points)</label><input id="task-estimate" type="number" min="0" max="1000" value={form.estimatePoints ?? ''} onChange={event => setForm({ ...form, estimatePoints: event.target.value === '' ? null : Number(event.target.value) })} /></div>
+        <div className="form-field"><label htmlFor="task-estimate-hours">Effort estimé (heures)</label><input id="task-estimate-hours" type="number" min="0.25" max="100000" step="0.25" value={form.estimateHours ?? ''} onChange={event => setForm({ ...form, estimateHours: event.target.value === '' ? null : Number(event.target.value) })} /><small>Charge totale répartie entre les personnes affectées.</small></div>
         <div className="form-field"><label htmlFor="task-due-date">Échéance</label><input id="task-due-date" type="date" value={form.dueDate ?? ''} onChange={event => setForm({ ...form, dueDate: event.target.value })} /></div>
         <div className="form-field"><label htmlFor="task-planned-start">Début planifié</label><input id="task-planned-start" type="date" min={selectedProject?.baselineStart ?? undefined} max={selectedProject?.baselineEnd ?? undefined} value={form.baselineStart ?? ''} onChange={event => setForm({ ...form, baselineStart: event.target.value })} /></div>
         <div className="form-field"><label htmlFor="task-planned-end">Fin planifiée</label><input id="task-planned-end" type="date" min={form.baselineStart || selectedProject?.baselineStart || undefined} max={selectedProject?.baselineEnd ?? undefined} value={form.baselineEnd ?? ''} onChange={event => setForm({ ...form, baselineEnd: event.target.value })} /></div>

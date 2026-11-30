@@ -184,7 +184,9 @@ public enum ErrorCode {
     SHIFT_EXCEEDS_MARGIN(HttpStatus.CONFLICT, "Shifting \"{task}\" by {days} day(s) exceeds its {marginType} margin ({margin} day(s)). Recompute the proposal."),
     INVALID_SHIFT(HttpStatus.BAD_REQUEST, "Invalid shift"),
     INVALID_REASSIGNMENT(HttpStatus.BAD_REQUEST, "Invalid reassignment"),
-    UNKNOWN_LEVELING_ACTION(HttpStatus.BAD_REQUEST, "Unknown action {action}");
+    UNKNOWN_LEVELING_ACTION(HttpStatus.BAD_REQUEST, "Unknown action {action}"),
+    CALENDAR_RESOURCE_INVALID(HttpStatus.BAD_REQUEST, "Calendar availability can only be set for an employee in this space"),
+    CALENDAR_EXCEPTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Calendar exception not found");
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\w+)}");
 

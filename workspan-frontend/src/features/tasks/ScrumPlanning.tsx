@@ -89,7 +89,7 @@ export function ScrumPlanning({ projects, tasks, access, onTasksChanged }: { pro
   async function setTaskStatus(task: Task, status: TaskStatus) {
     setBusy(true); setError('')
     try {
-      await taskService.update(task.id, { projectId: task.projectId, name: task.name, status, priority: task.priority, estimatePoints: task.estimatePoints, dueDate: task.dueDate, baselineStart: task.baselineStart, baselineEnd: task.baselineEnd, startDate: task.startDate, endDate: task.endDate, progress: task.progress })
+      await taskService.update(task.id, { projectId: task.projectId, name: task.name, status, priority: task.priority, estimatePoints: task.estimatePoints, estimateHours: task.estimateHours, dueDate: task.dueDate, baselineStart: task.baselineStart, baselineEnd: task.baselineEnd, startDate: task.startDate, endDate: task.endDate, progress: task.progress })
       onTasksChanged()
     } catch (cause) { setError(getApiErrorMessage(cause, 'Impossible de modifier la tâche.')) }
     finally { setBusy(false) }

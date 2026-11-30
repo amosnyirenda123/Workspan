@@ -18,16 +18,19 @@ import com.workspan.workspanbackend.entity.ResourceType;
 import com.workspan.workspanbackend.entity.Task;
 import com.workspan.workspanbackend.entity.TaskResourceAllocation;
 import com.workspan.workspanbackend.entity.TaskStatus;
+import com.workspan.workspanbackend.entity.WorkCalendarException;
 import com.workspan.workspanbackend.repository.ProjectRepository;
 import com.workspan.workspanbackend.repository.ProjectResourceAllocationRepository;
 import com.workspan.workspanbackend.repository.ResourceRepository;
 import com.workspan.workspanbackend.repository.TaskRepository;
 import com.workspan.workspanbackend.repository.TaskResourceAllocationRepository;
+import com.workspan.workspanbackend.repository.WorkCalendarExceptionRepository;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.DayOfWeek;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,15 +41,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.math.RoundingMode;
 
 /**
  * Workload analysis (charge / surcharge) and redistribution.
  *
  * <p>Each task assignment occupies its resource over the task's <b>forecast</b> window from the Gantt engine (actual dates
  * when known, otherwise planned dates pushed by dependencies and delays), so a task running late shows up as overload
- * on the following work of the same person. Employees: an assignment uses a percentage of one person's day and the
- * capacity is 100%. Equipment: an assignment uses units and the capacity is the number of units owned. Load is summed
- * across every project of the space. Days are calendar days.
+ * on the following work of the same person. Task effort is split between employees by allocation percentage and spread
+ * across available weekdays in the forecast window. Employee load and capacity are minutes per workday, with a default
+ * Monday-Friday, eight-hour calendar overridden by space holidays and employee exceptions. Equipment remains in units.
  *
  * <p>Redistribution: reassign an employee's assignment to a colleague with spare capacity, shift a task that has not
  * started within its margin, or compute an automatic leveling proposal (greedy: for the earliest overloaded day, first
@@ -65,14 +69,15 @@ public class WorkloadService {
     private final TaskRepository tasks;
     private final TaskResourceAllocationRepository taskAllocations;
     private final ProjectResourceAllocationRepository projectAllocations;
+    private final WorkCalendarExceptionRepository calendarExceptions;
     private final GanttService gantt;
     private final TaskService taskService;
 
     public WorkloadService(ProjectRepository projects, ResourceRepository resources, TaskRepository tasks,
                            TaskResourceAllocationRepository taskAllocations, ProjectResourceAllocationRepository projectAllocations,
-                           GanttService gantt, TaskService taskService) {
+                           WorkCalendarExceptionRepository calendarExceptions, GanttService gantt, TaskService taskService) {
         this.projects = projects; this.resources = resources; this.tasks = tasks; this.taskAllocations = taskAllocations;
-        this.projectAllocations = projectAllocations; this.gantt = gantt; this.taskService = taskService;
+        this.projectAllocations = projectAllocations; this.calendarExceptions = calendarExceptions; this.gantt = gantt; this.taskService = taskService;
     }
 
     // ================================================================== analysis
@@ -101,73 +106,80 @@ public class WorkloadService {
         Context context = context(spaceId, today);
 
         List<WorkloadResponse.ResourceLoad> rows = new ArrayList<>();
-        int overloaded = 0, overloadDays = 0, peak = 0, unscheduled = 0;
+        int overloaded = 0, overloadDays = 0, peak = 0, unscheduled = 0, unestimated = 0;
         long utilisationSum = 0, utilisationCount = 0;
         for (Resource resource : context.resources.values()) {
             if (resourceFilter != null && !resourceFilter.contains(resource.getId())) continue;
             int capacity = capacity(resource);
             int[] load = new int[range.days];
+            int[] dailyCapacity = new int[range.days];
             List<Item> items = context.itemsOf(resource.getId());
             for (Item item : items) {
                 if (item.start == null) { unscheduled++; continue; }
-                for (long day = Math.max(item.start, range.start); day <= Math.min(item.end, range.end); day++) load[(int) (day - range.start)] += item.amount;
+                if (resource instanceof HumanResource && !item.estimated) unestimated++;
+                for (long day = Math.max(item.start, range.start); day <= Math.min(item.end, range.end); day++)
+                    load[(int) (day - range.start)] += dailyLoad(item, resource.getId(), item.start, item.end, day, context);
             }
             List<Integer> loadList = new ArrayList<>(), utilisation = new ArrayList<>();
             int peakLoad = 0, peakUtilisation = 0, resourceOverloadDays = 0;
-            long sum = 0;
+            long sum = 0; int capacityDays = 0;
             for (int i = 0; i < range.days; i++) {
-                int u = utilisation(load[i], capacity);
+                dailyCapacity[i] = capacityOn(resource, date(range.start + i), context);
+                int u = utilisation(load[i], dailyCapacity[i]);
                 loadList.add(load[i]); utilisation.add(u);
                 peakLoad = Math.max(peakLoad, load[i]); peakUtilisation = Math.max(peakUtilisation, u);
-                sum += u;
-                if (load[i] > capacity && range.start + i >= today.toEpochDay()) resourceOverloadDays++;
+                if (dailyCapacity[i] > 0) { sum += u; capacityDays++; }
+                if (load[i] > dailyCapacity[i] && range.start + i >= today.toEpochDay()) resourceOverloadDays++;
             }
-            List<WorkloadResponse.Period> periods = periods(load, capacity, range, items);
+            List<WorkloadResponse.Period> periods = periods(load, dailyCapacity, range, items);
             Set<UUID> overloadedTasks = new HashSet<>();
             periods.forEach(period -> overloadedTasks.addAll(period.taskIds()));
-            int average = range.days == 0 ? 0 : (int) Math.round((double) sum / range.days);
-            utilisationSum += sum; utilisationCount += range.days;
+            int average = capacityDays == 0 ? 0 : (int) Math.round((double) sum / capacityDays);
+            utilisationSum += sum; utilisationCount += capacityDays;
             if (resourceOverloadDays > 0) overloaded++;
             overloadDays += resourceOverloadDays;
             peak = Math.max(peak, peakUtilisation);
 
             List<WorkloadResponse.Assignment> assignments = items.stream()
                     .sorted(Comparator.comparing((Item item) -> item.start == null ? Long.MAX_VALUE : item.start).thenComparing(item -> item.task.getName()))
-                    .map(item -> assignment(item, visibleProjects, overloadedTasks.contains(item.task.getId()))).toList();
+                    .map(item -> assignment(item, visibleProjects, overloadedTasks.contains(item.task.getId()), context)).toList();
             String jobTitle = resource instanceof HumanResource human ? human.getJobTitle() : null;
             rows.add(new WorkloadResponse.ResourceLoad(resource.getId(), resource.getName(), resource.getType(), jobTitle, capacity,
-                    resource instanceof HumanResource ? "PERCENT" : "UNITS", loadList, utilisation, peakLoad, peakUtilisation, average,
+                    resource instanceof HumanResource ? "MINUTES" : "UNITS", loadList, java.util.Arrays.stream(dailyCapacity).boxed().toList(), utilisation, peakLoad, peakUtilisation, average,
                     resourceOverloadDays, periods, assignments));
         }
         rows.sort(Comparator.comparing((WorkloadResponse.ResourceLoad row) -> row.type() != ResourceType.HUMAN)
                 .thenComparing(row -> -row.overloadDays()).thenComparing(WorkloadResponse.ResourceLoad::name));
         int average = utilisationCount == 0 ? 0 : (int) Math.round((double) utilisationSum / utilisationCount);
         return new WorkloadResponse(date(range.start), date(range.end), today, range.days,
-                new WorkloadResponse.Summary(rows.size(), overloaded, overloadDays, peak, average, unscheduled), rows);
+                new WorkloadResponse.Summary(rows.size(), overloaded, overloadDays, peak, average, unscheduled, unestimated), rows);
     }
 
-    private WorkloadResponse.Assignment assignment(Item item, Set<UUID> visibleProjects, boolean overloaded) {
+    private WorkloadResponse.Assignment assignment(Item item, Set<UUID> visibleProjects, boolean overloaded, Context context) {
         boolean visible = visibleProjects.contains(item.project.getId());
         TaskRow row = item.row;
         Long totalFloat = row == null ? null : row.totalFloatDays();
         boolean shiftable = visible && isNotStarted(item.task) && row != null && row.scheduled() && totalFloat != null && totalFloat > 0;
         return new WorkloadResponse.Assignment(visible ? item.task.getId() : null, visible ? item.task.getName() : "Tâche d'un autre projet",
                 visible ? item.project.getId() : null, visible ? item.project.getName() : "Autre projet", visible,
-                item.task.getStatus(), date(item.start), date(item.end), item.amount,
+                item.task.getStatus(), date(item.start), date(item.end), item.resource instanceof HumanResource ? averageDailyLoad(item, item.resource.getId(), item.start, item.end, context) : item.amount,
+                item.effortMinutes, item.estimated,
                 row != null && row.critical(), totalFloat, row == null ? null : row.freeFloatDays(), shiftable, overloaded, item.start != null);
     }
 
-    private static List<WorkloadResponse.Period> periods(int[] load, int capacity, Range range, List<Item> items) {
+    private static List<WorkloadResponse.Period> periods(int[] load, int[] capacities, Range range, List<Item> items) {
         List<WorkloadResponse.Period> periods = new ArrayList<>();
         int i = 0;
         while (i < load.length) {
-            if (load[i] <= capacity) { i++; continue; }
+            if (load[i] <= capacities[i]) { i++; continue; }
             int startIndex = i, peakLoad = 0;
-            while (i < load.length && load[i] > capacity) { peakLoad = Math.max(peakLoad, load[i]); i++; }
+            while (i < load.length && load[i] > capacities[i]) { peakLoad = Math.max(peakLoad, load[i]); i++; }
             long start = range.start + startIndex, end = range.start + i - 1;
             List<UUID> taskIds = items.stream().filter(item -> item.start != null && item.start <= end && item.end >= start)
                     .map(item -> item.task.getId()).distinct().toList();
-            periods.add(new WorkloadResponse.Period(date(start), date(end), (int) (end - start + 1), peakLoad, utilisation(peakLoad, capacity), taskIds));
+            int peakUtilisation = 0;
+            for (int day = startIndex; day < i; day++) peakUtilisation = Math.max(peakUtilisation, utilisation(load[day], capacities[day]));
+            periods.add(new WorkloadResponse.Period(date(start), date(end), (int) (end - start + 1), peakLoad, peakUtilisation, taskIds));
         }
         return periods;
     }
@@ -190,8 +202,10 @@ public class WorkloadService {
             int peak = 0; long sum = 0; int days = 0;
             if (item.start != null) {
                 for (long day = item.start; day <= item.end; day++) {
-                    int load = context.loadOn(resource.getId(), day) + item.amount;
-                    peak = Math.max(peak, load); sum += load; days++;
+                    int capacity = capacityOn(resource, date(day), context);
+                    int load = context.loadOn(resource.getId(), day) + dailyLoad(item, resource.getId(), item.start, item.end, day, context);
+                    int value = utilisation(load, capacity);
+                    peak = Math.max(peak, value); sum += value; if (capacity > 0) days++;
                 }
             }
             result.add(new WorkloadRequests.Candidate(resource.getId(), resource.getName(), human.getJobTitle(), pool.contains(resource.getId()),
@@ -274,14 +288,19 @@ public class WorkloadService {
         Context context = context(spaceId, today);
 
         Map<UUID, int[]> load = new HashMap<>();
-        Map<UUID, Integer> capacity = new HashMap<>();
-        for (Resource resource : context.resources.values()) { load.put(resource.getId(), new int[range.days]); capacity.put(resource.getId(), capacity(resource)); }
+        Map<UUID, int[]> capacity = new HashMap<>();
+        for (Resource resource : context.resources.values()) {
+            load.put(resource.getId(), new int[range.days]);
+            int[] dailyCapacity = new int[range.days];
+            for (int i = 0; i < range.days; i++) dailyCapacity[i] = capacityOn(resource, date(range.start + i), context);
+            capacity.put(resource.getId(), dailyCapacity);
+        }
         List<Sim> sims = new ArrayList<>();
         for (Item item : context.items) {
             if (item.start == null || !load.containsKey(item.resource.getId())) continue;
             Sim sim = new Sim(item);
             sims.add(sim);
-            add(load.get(sim.resourceId), sim.start(), sim.end(), item.amount, range);
+            addSim(load.get(sim.resourceId), sim, 1, context, range);
         }
         int before = countOverloads(load, capacity);
         Map<UUID, Integer> shifted = new LinkedHashMap<>();
@@ -307,18 +326,18 @@ public class WorkloadService {
                 long remaining = candidate.item.row.freeFloatDays() - shifted.getOrDefault(candidate.item.task.getId(), 0);
                 long limit = bestTask == null ? remaining : Math.min(remaining, bestDays - 1);
                 for (int d = 1; d <= limit; d++) {
-                    if (shiftHelps(candidate.item.task.getId(), d, overload.resourceId, day, sims, load, capacity, range)) { bestTask = candidate; bestDays = d; break; }
+                    if (shiftHelps(candidate.item.task.getId(), d, overload.resourceId, day, sims, load, capacity, range, context)) { bestTask = candidate; bestDays = d; break; }
                 }
             }
             if (bestTask != null) {
                 UUID taskId = bestTask.item.task.getId();
                 for (Sim sim : sims) if (sim.item.task.getId().equals(taskId)) {
-                    add(load.get(sim.resourceId), sim.start(), sim.end(), -sim.item.amount, range);
+                    addSim(load.get(sim.resourceId), sim, -1, context, range);
                     sim.offset += bestDays;
-                    add(load.get(sim.resourceId), sim.start(), sim.end(), sim.item.amount, range);
+                    addSim(load.get(sim.resourceId), sim, 1, context, range);
                 }
                 shifted.merge(taskId, bestDays, Integer::sum);
-                shiftReasons.putIfAbsent(taskId.toString(), "Réduit la surcharge de " + resource.getName() + " le " + when + " (" + describe(overload.load, capacity.get(overload.resourceId), resource) + ")");
+                shiftReasons.putIfAbsent(taskId.toString(), "Réduit la surcharge de " + resource.getName() + " le " + when + " (" + describe(overload.load, capacity.get(overload.resourceId)[overload.index], resource) + ")");
                 continue;
             }
 
@@ -326,11 +345,11 @@ public class WorkloadService {
             boolean done = false;
             if (resource instanceof HumanResource) {
                 // Least disruptive first: assignments that clear the excess on their own, then the shortest, then the lightest.
-                int excess = overload.load - capacity.get(overload.resourceId);
+                int excess = overload.load - capacity.get(overload.resourceId)[overload.index];
                 List<Sim> byDisruption = contributors.stream().sorted(Comparator
-                        .comparing((Sim sim) -> sim.item.amount < excess)
+                        .comparing((Sim sim) -> sim.item.effortMinutes < excess)
                         .thenComparingLong(sim -> sim.end() - sim.start())
-                        .thenComparingInt(sim -> sim.item.amount)).toList();
+                        .thenComparingInt(sim -> sim.item.effortMinutes)).toList();
                 for (Sim sim : byDisruption) {
                     if (!reassignable(sim.item, focusProjectId, visibleProjects)) continue;
                     Set<UUID> onTask = new HashSet<>();
@@ -338,15 +357,15 @@ public class WorkloadService {
                     UUID best = null; int bestPeak = Integer.MAX_VALUE;
                     for (Resource colleague : context.resources.values()) {
                         if (!(colleague instanceof HumanResource) || onTask.contains(colleague.getId()) || !"AVAILABLE".equalsIgnoreCase(colleague.getStatus())) continue;
-                        int peak = peak(load.get(colleague.getId()), sim.start(), sim.end(), sim.item.amount, range);
-                        if (peak <= 100 && peak < bestPeak) { bestPeak = peak; best = colleague.getId(); }
+                        int peakUtil = peakForAssignment(load.get(colleague.getId()), sim, colleague.getId(), context, range);
+                        if (peakUtil <= 100 && peakUtil < bestPeak) { bestPeak = peakUtil; best = colleague.getId(); }
                     }
                     if (best != null) {
-                        add(load.get(sim.resourceId), sim.start(), sim.end(), -sim.item.amount, range);
+                        addSim(load.get(sim.resourceId), sim, -1, context, range);
                         sim.resourceId = best;
-                        add(load.get(best), sim.start(), sim.end(), sim.item.amount, range);
+                        addSim(load.get(best), sim, 1, context, range);
                         reassigned.put(sim, best);
-                        reassignReasons.putIfAbsent(sim, "Supprime la surcharge de " + resource.getName() + " le " + when + " (" + describe(overload.load, 100, resource) + ")");
+                        reassignReasons.putIfAbsent(sim, "Supprime la surcharge de " + resource.getName() + " le " + when + " (" + describe(overload.load, capacity.get(overload.resourceId)[overload.index], resource) + ")");
                         done = true;
                         break;
                     }
@@ -395,46 +414,49 @@ public class WorkloadService {
         return applied;
     }
 
-    private boolean shiftHelps(UUID taskId, int days, UUID overloadedResource, long day, List<Sim> sims, Map<UUID, int[]> load, Map<UUID, Integer> capacity, Range range) {
+    private boolean shiftHelps(UUID taskId, int days, UUID overloadedResource, long day, List<Sim> sims, Map<UUID, int[]> load, Map<UUID, int[]> capacity, Range range, Context context) {
         List<Sim> taskSims = sims.stream().filter(sim -> sim.item.task.getId().equals(taskId)).toList();
         Map<UUID, int[]> trial = new HashMap<>();
         for (Sim sim : taskSims) trial.computeIfAbsent(sim.resourceId, id -> load.get(id).clone());
         for (Sim sim : taskSims) {
             int[] values = trial.get(sim.resourceId);
-            add(values, sim.start(), sim.end(), -sim.item.amount, range);
-            add(values, sim.start() + days, sim.end() + days, sim.item.amount, range);
+            addSim(values, sim, -1, context, range);
+            sim.offset += days;
+            addSim(values, sim, 1, context, range);
+            sim.offset -= days;
         }
         int index = (int) (day - range.start);
         if (trial.get(overloadedResource)[index] >= load.get(overloadedResource)[index]) return false; // must reduce the overload
         // Never create or worsen an overload elsewhere.
         for (Map.Entry<UUID, int[]> entry : trial.entrySet()) {
             int[] before = load.get(entry.getKey()), afterValues = entry.getValue();
-            int cap = capacity.get(entry.getKey());
-            for (int i = 0; i < afterValues.length; i++) if (afterValues[i] > cap && afterValues[i] > before[i]) return false;
+            int[] caps = capacity.get(entry.getKey());
+            for (int i = 0; i < afterValues.length; i++) if (afterValues[i] > caps[i] && afterValues[i] > before[i]) return false;
         }
         return true;
     }
 
-    private Overload firstOverload(Map<UUID, int[]> load, Map<UUID, Integer> capacity, Set<String> ignored, Context context, Range range) {
+    private Overload firstOverload(Map<UUID, int[]> load, Map<UUID, int[]> capacity, Set<String> ignored, Context context, Range range) {
         for (int i = 0; i < range.days; i++) {
             for (Resource resource : context.resources.values()) {
                 int value = load.get(resource.getId())[i];
-                if (value > capacity.get(resource.getId()) && !ignored.contains(resource.getId() + "|" + i)) return new Overload(resource.getId(), i, value);
+                if (value > capacity.get(resource.getId())[i] && !ignored.contains(resource.getId() + "|" + i)) return new Overload(resource.getId(), i, value);
             }
         }
         return null;
     }
 
-    private List<String> unresolvedMessages(Set<String> keys, Map<UUID, int[]> load, Map<UUID, Integer> capacity, Context context, Range range) {
+    private List<String> unresolvedMessages(Set<String> keys, Map<UUID, int[]> load, Map<UUID, int[]> capacity, Context context, Range range) {
         List<String> messages = new ArrayList<>();
         for (Resource resource : context.resources.values()) {
             int[] values = load.get(resource.getId());
-            int cap = capacity.get(resource.getId());
+            int[] caps = capacity.get(resource.getId());
             int i = 0;
             while (i < values.length) {
-                if (values[i] <= cap) { i++; continue; }
+                if (values[i] <= caps[i]) { i++; continue; }
                 int start = i, peak = 0;
-                while (i < values.length && values[i] > cap) { peak = Math.max(peak, values[i]); i++; }
+                while (i < values.length && values[i] > caps[i]) { peak = Math.max(peak, values[i]); i++; }
+                int cap = caps[start];
                 messages.add(resource.getName() + " : surcharge du " + date(range.start + start).format(DAY) + " au " + date(range.start + i - 1).format(DAY)
                         + " (pic " + describe(peak, cap, resource) + ") sans solution automatique — réaffectez manuellement ou ajustez les dates.");
             }
@@ -442,20 +464,18 @@ public class WorkloadService {
         return messages;
     }
 
-    private static int countOverloads(Map<UUID, int[]> load, Map<UUID, Integer> capacity) {
+    private static int countOverloads(Map<UUID, int[]> load, Map<UUID, int[]> capacity) {
         int count = 0;
-        for (Map.Entry<UUID, int[]> entry : load.entrySet()) for (int value : entry.getValue()) if (value > capacity.get(entry.getKey())) count++;
+        for (Map.Entry<UUID, int[]> entry : load.entrySet()) {
+            int[] capacities = capacity.get(entry.getKey());
+            for (int i = 0; i < entry.getValue().length; i++) if (entry.getValue()[i] > capacities[i]) count++;
+        }
         return count;
     }
 
-    private static void add(int[] values, long start, long end, int amount, Range range) {
-        for (long day = Math.max(start, range.start); day <= Math.min(end, range.end); day++) values[(int) (day - range.start)] += amount;
-    }
-
-    private static int peak(int[] values, long start, long end, int extra, Range range) {
-        int peak = 0;
-        for (long day = Math.max(start, range.start); day <= Math.min(end, range.end); day++) peak = Math.max(peak, values[(int) (day - range.start)] + extra);
-        return peak;
+    private void addSim(int[] values, Sim sim, int sign, Context context, Range range) {
+        for (long day = Math.max(sim.start(), range.start); day <= Math.min(sim.end(), range.end); day++)
+            values[(int) (day - range.start)] += sign * dailyLoad(sim.item, sim.resourceId, sim.start(), sim.end(), day, context);
     }
 
     private static String describe(int load, int capacity, Resource resource) {
@@ -475,13 +495,24 @@ public class WorkloadService {
     // ================================================================== context
 
     private Context context(UUID spaceId, LocalDate today) {
-        Context context = new Context();
+        Context context = new Context(spaceId);
+        for (WorkCalendarException exception : calendarExceptions.findAllBySpaceIdOrderByDateAsc(spaceId)) {
+            if (exception.getResource() == null) context.sharedCalendar.put(exception.getDate(), exception);
+            else context.personalCalendar.computeIfAbsent(exception.getResource().getId(), id -> new HashMap<>()).put(exception.getDate(), exception);
+        }
         for (Resource resource : resources.findAllBySpaceIdOrderByTypeAscNameAsc(spaceId)) {
             Resource implementation = real(resource);
             if (implementation instanceof HumanResource || implementation instanceof EquipmentResource) context.resources.put(implementation.getId(), implementation);
         }
         Map<UUID, Map<UUID, TaskRow>> forecastByProject = new HashMap<>();
-        for (TaskResourceAllocation allocation : taskAllocations.findAllByProjectResourceAllocationResourceSpaceId(spaceId)) {
+        List<TaskResourceAllocation> allocations = taskAllocations.findAllByProjectResourceAllocationResourceSpaceId(spaceId);
+        Map<UUID, Integer> taskHumanWeights = new HashMap<>();
+        for (TaskResourceAllocation allocation : allocations) {
+            Resource assignedResource = real(allocation.getProjectResourceAllocation().getResource());
+            if (assignedResource instanceof HumanResource)
+                taskHumanWeights.merge(allocation.getTask().getId(), allocation.effectivePercent(), Integer::sum);
+        }
+        for (TaskResourceAllocation allocation : allocations) {
             Resource resource = context.resources.get(allocation.getProjectResourceAllocation().getResource().getId());
             if (resource == null) continue;
             Task task = allocation.getTask();
@@ -493,15 +524,72 @@ public class WorkloadService {
                 return byTask;
             });
             TaskRow row = rows.get(task.getId());
-            int amount = resource instanceof HumanResource ? allocation.effectivePercent()
-                    : allocation.getAllocatedQuantity() == null ? 0 : allocation.getAllocatedQuantity();
+            int amount = resource instanceof EquipmentResource && allocation.getAllocatedQuantity() != null ? allocation.getAllocatedQuantity() : 0;
+            int effortMinutes = 0;
+            boolean estimated = resource instanceof HumanResource && task.getEstimateHours() != null;
+            if (estimated) {
+                int totalTaskMinutes = task.getEstimateHours().multiply(java.math.BigDecimal.valueOf(60)).setScale(0, RoundingMode.HALF_UP).intValue();
+                if (task.getStatus() == TaskStatus.DONE) totalTaskMinutes = 0;
+                else if (task.getStatus() != TaskStatus.TODO) totalTaskMinutes = (int) Math.round(totalTaskMinutes * (100 - task.getProgress()) / 100.0);
+                int totalWeight = Math.max(1, taskHumanWeights.getOrDefault(task.getId(), allocation.effectivePercent()));
+                effortMinutes = (int) Math.round((double) totalTaskMinutes * allocation.effectivePercent() / totalWeight);
+            }
             Long start = null, end = null;
             if (row != null && row.scheduled() && row.forecastStart() != null && row.forecastEnd() != null) {
                 start = row.forecastStart().toEpochDay(); end = row.forecastEnd().toEpochDay();
             }
-            context.items.add(new Item(allocation, task, resource, project, amount, row, start, end));
+            context.items.add(new Item(allocation, task, resource, project, amount, effortMinutes, estimated, row, start, end));
         }
         return context;
+    }
+
+    private int dailyLoad(Item item, UUID resourceId, long start, long end, long day, Context context) {
+        if (item.resource instanceof EquipmentResource) return item.amount;
+        Resource target = context.resources.get(resourceId);
+        long remainingStart = item.task.getStatus() == TaskStatus.TODO ? start : Math.max(start, LocalDate.now().toEpochDay());
+        if (!(target instanceof HumanResource) || !item.estimated || start > end || day < remainingStart || capacityOn(target, date(day), context) == 0) return 0;
+        int availableDays = availableWorkdays(target, remainingStart, end, context);
+        return availableDays == 0 ? 0 : (int) Math.round((double) item.effortMinutes / availableDays);
+    }
+
+    private int averageDailyLoad(Item item, UUID resourceId, Long start, Long end, Context context) {
+        if (start == null || end == null) return 0;
+        if (item.resource instanceof EquipmentResource) return item.amount;
+        Resource resource = context.resources.get(resourceId);
+        if (!(resource instanceof HumanResource) || !item.estimated) return 0;
+        long remainingStart = item.task.getStatus() == TaskStatus.TODO ? start : Math.max(start, LocalDate.now().toEpochDay());
+        int days = availableWorkdays(resource, remainingStart, end, context);
+        return days == 0 ? 0 : (int) Math.round((double) item.effortMinutes / days);
+    }
+
+    private int capacityOn(Resource resource, LocalDate date, Context context) {
+        if (resource instanceof EquipmentResource equipment) return equipment.getQuantity() == null ? 0 : equipment.getQuantity();
+        WorkCalendarException exception = context.personalCalendar.getOrDefault(resource.getId(), Map.of()).get(date);
+        if (exception == null) exception = context.sharedCalendar.get(date);
+        if (exception != null) return exception.getAvailableHours().multiply(java.math.BigDecimal.valueOf(60)).setScale(0, RoundingMode.HALF_UP).intValue();
+        DayOfWeek day = date.getDayOfWeek();
+        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? 0 : 8 * 60;
+    }
+
+    private int availableWorkdays(Resource resource, long start, long end, Context context) {
+        if (end < start) return 0;
+        long days = end - start + 1;
+        long fullWeeks = days / 7;
+        int available = (int) (fullWeeks * 5);
+        for (long day = start + fullWeeks * 7; day <= end; day++) {
+            DayOfWeek weekday = date(day).getDayOfWeek();
+            if (weekday != DayOfWeek.SATURDAY && weekday != DayOfWeek.SUNDAY) available++;
+        }
+        Set<LocalDate> changedDates = new HashSet<>(context.sharedCalendar.keySet());
+        changedDates.addAll(context.personalCalendar.getOrDefault(resource.getId(), Map.of()).keySet());
+        for (LocalDate changed : changedDates) {
+            long epoch = changed.toEpochDay();
+            if (epoch < start || epoch > end) continue;
+            DayOfWeek weekday = changed.getDayOfWeek();
+            boolean standard = weekday != DayOfWeek.SATURDAY && weekday != DayOfWeek.SUNDAY;
+            if (standard != (capacityOn(resource, changed, context) > 0)) available += standard ? -1 : 1;
+        }
+        return Math.max(0, available);
     }
 
     private static Resource real(Resource resource) {
@@ -510,12 +598,23 @@ public class WorkloadService {
 
     private static int capacity(Resource resource) {
         if (resource instanceof EquipmentResource equipment) return equipment.getQuantity() == null ? 0 : equipment.getQuantity();
-        return 100;
+        return 8 * 60;
     }
 
     private static int utilisation(int load, int capacity) {
         if (capacity <= 0) return load > 0 ? 999 : 0;
         return (int) Math.round(load * 100.0 / capacity);
+    }
+
+    private int peakForAssignment(int[] values, Sim sim, UUID resourceId, Context context, Range range) {
+        int peak = 0;
+        for (long day = Math.max(sim.start(), range.start); day <= Math.min(sim.end(), range.end); day++) {
+            Resource resource = context.resources.get(resourceId);
+            int capacity = capacityOn(resource, date(day), context);
+            int projected = values[(int) (day - range.start)] + dailyLoad(sim.item, resourceId, sim.start(), sim.end(), day, context);
+            peak = Math.max(peak, utilisation(projected, capacity));
+        }
+        return peak;
     }
 
     private static boolean isNotStarted(Task task) {
@@ -544,7 +643,8 @@ public class WorkloadService {
         Range(long start, long end) { this.start = start; this.end = end; this.days = (int) (end - start + 1); }
     }
 
-    private record Item(TaskResourceAllocation allocation, Task task, Resource resource, Project project, int amount, TaskRow row, Long start, Long end) {}
+    private record Item(TaskResourceAllocation allocation, Task task, Resource resource, Project project, int amount,
+                        int effortMinutes, boolean estimated, TaskRow row, Long start, Long end) {}
 
     private record Overload(UUID resourceId, int index, int load) {}
 
@@ -558,9 +658,14 @@ public class WorkloadService {
         long end() { return item.end + offset; }
     }
 
-    private static final class Context {
+    private final class Context {
+        final UUID spaceId;
         final Map<UUID, Resource> resources = new LinkedHashMap<>();
         final List<Item> items = new ArrayList<>();
+        final Map<LocalDate, WorkCalendarException> sharedCalendar = new HashMap<>();
+        final Map<UUID, Map<LocalDate, WorkCalendarException>> personalCalendar = new HashMap<>();
+
+        Context(UUID spaceId) { this.spaceId = spaceId; }
 
         List<Item> itemsOf(UUID resourceId) {
             return items.stream().filter(item -> item.resource.getId().equals(resourceId)).toList();
@@ -568,7 +673,7 @@ public class WorkloadService {
 
         int loadOn(UUID resourceId, long day) {
             return items.stream().filter(item -> item.resource.getId().equals(resourceId) && item.start != null && item.start <= day && item.end >= day)
-                    .mapToInt(Item::amount).sum();
+                    .mapToInt(item -> dailyLoad(item, resourceId, item.start, item.end, day, this)).sum();
         }
     }
 

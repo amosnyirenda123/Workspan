@@ -203,6 +203,8 @@ const MESSAGES: Record<string, Message> = {
   COMPLETED_TASK_NOT_REASSIGNABLE: 'Une tâche terminée ne peut pas être réattribuée.',
   SAME_EMPLOYEE_REASSIGNMENT: 'Choisissez un autre employé.',
   EMPLOYEE_UNAVAILABLE: 'Cet employé n’est pas disponible.',
+  CALENDAR_RESOURCE_INVALID: 'Choisissez un employé appartenant à cet espace.',
+  CALENDAR_EXCEPTION_NOT_FOUND: 'Cette exception de calendrier est introuvable.',
   EMPLOYEE_ALREADY_ON_TASK: '{employee} est déjà affecté(e) à cette tâche.',
   TASK_ALREADY_STARTED: 'Seule une tâche non commencée peut être décalée : « {task} ».',
   TASK_NOT_SCHEDULED: 'La tâche « {task} » n’a pas de dates planifiées.',

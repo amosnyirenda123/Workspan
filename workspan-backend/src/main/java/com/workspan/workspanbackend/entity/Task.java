@@ -3,6 +3,7 @@ package com.workspan.workspanbackend.entity;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 
 import java.time.LocalDate;
 
@@ -26,6 +27,8 @@ public class Task extends BaseEntity {
     private TaskPriority priority = TaskPriority.NORMAL;
     @Column(name = "estimate_points")
     private Integer estimatePoints;
+    @Column(name = "estimate_hours", precision = 8, scale = 2)
+    private BigDecimal estimateHours;
     @Column(name = "due_date")
     private LocalDate dueDate;
     private LocalDate baselineStart;
@@ -76,6 +79,8 @@ public class Task extends BaseEntity {
     public void setPriority(TaskPriority priority) { this.priority = priority; }
     public Integer getEstimatePoints() { return estimatePoints; }
     public void setEstimatePoints(Integer estimatePoints) { this.estimatePoints = estimatePoints; }
+    public BigDecimal getEstimateHours() { return estimateHours; }
+    public void setEstimateHours(BigDecimal estimateHours) { this.estimateHours = estimateHours; }
     public LocalDate getDueDate() { return dueDate; }
     public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
 
