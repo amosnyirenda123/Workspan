@@ -14,8 +14,8 @@ export type Organization = {
 }
 export type OrganizationUpdateRequest = Pick<Organization, 'name' | 'description' | 'website' | 'contactEmail' | 'phone'>
 
-export type Space = { id: string; organizationId: string; name: string; createdAt: string }
-export type SpaceRequest = { name: string }
+export type Space = { id: string; organizationId: string; name: string; description: string | null; createdAt: string }
+export type SpaceRequest = { name: string; description: string | null }
 export type Employee = { id: string; spaceId: string; spaceName: string; name: string; email: string | null; jobTitle: string | null; status: string; hasAccount: boolean; accountActive: boolean; credentialEmailSentAt: string | null; createdAt: string }
 export type EmployeeRequest = { spaceId: string; name: string; email: string; jobTitle?: string | null }
 export type EmployeeImportRow = EmployeeRequest & { rowNumber: number }

@@ -35,7 +35,9 @@ public class SpaceService {
     public SpaceResponse create(UUID organizationId, UUID creatorId, SpaceRequest request) {
         Organization organization = organizations.findById(organizationId)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND));
-        Space space = spaces.save(new Space(organization, request.name().trim()));
+        Space space = new Space(organization, request.name().trim());
+        space.setDescription(blankToNull(request.description()));
+        space = spaces.save(space);
         roleProvisioner.assignSpaceOwner(organizationId, creatorId, space);
         return response(space);
     }
@@ -44,6 +46,7 @@ public class SpaceService {
     public SpaceResponse update(UUID id, UUID organizationId, SpaceRequest request) {
         Space space = requireSpace(id, organizationId);
         space.setName(request.name().trim());
+        space.setDescription(blankToNull(request.description()));
         return response(spaces.save(space));
     }
 
@@ -56,6 +59,8 @@ public class SpaceService {
     }
 
     private SpaceResponse response(Space space) {
-        return new SpaceResponse(space.getId(), space.getOrganization().getId(), space.getName(), space.getCreatedAt());
+        return new SpaceResponse(space.getId(), space.getOrganization().getId(), space.getName(), space.getDescription(), space.getCreatedAt());
     }
+
+    private String blankToNull(String value) { return value == null || value.isBlank() ? null : value.trim(); }
 }
