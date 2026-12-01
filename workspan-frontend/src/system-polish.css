@@ -380,9 +380,16 @@ tbody tr:hover { background: #fafaff; }
 .employee-row { align-items: center; }
 .employee-row .crud-symbol { border-radius: 12px; }
 .employee-send-button { border-color: #dddaf7; background: #f9f8ff; color: #5a52c8; }
+.employee-row { flex-wrap: wrap; }
+.employee-row > .employee-invite-controls { flex: 1 1 calc(100% - 44px); min-width: 0; margin-left: 44px; }
+.employee-invite-controls > div { flex-wrap: wrap; }
 .credential-summary, .credential-failures { border: 1px solid transparent; border-radius: 10px; }
 .credential-summary { border-color: #d9eee5; }
 .credential-failures { border-color: #f1dddd; }
+
+@media (max-width: 600px) {
+  .employee-row > .employee-invite-controls { flex-basis: 100%; margin-left: 0; }
+}
 
 .access-scope-panel { padding: 19px; background: linear-gradient(120deg, #fff, #fafaff); }
 .access-scope-panel .section-heading { margin: -19px -19px 17px; padding: 17px 19px; border-bottom: 1px solid #eff0f5; }
