@@ -18,6 +18,7 @@ import com.workspan.workspanbackend.repository.ResourceRepository;
 import com.workspan.workspanbackend.repository.TaskDependencyRepository;
 import com.workspan.workspanbackend.repository.TaskRepository;
 import com.workspan.workspanbackend.repository.TaskResourceAllocationRepository;
+import com.workspan.workspanbackend.repository.WorkCalendarExceptionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +42,7 @@ class WorkloadServiceTest {
     private final TaskResourceAllocationRepository taskAllocations = mock(TaskResourceAllocationRepository.class);
     private final ProjectResourceAllocationRepository projectAllocations = mock(ProjectResourceAllocationRepository.class);
     private final GanttService gantt = new GanttService(mock(ProjectRepository.class), tasks, dependencies, null);
-    private final WorkloadService service = new WorkloadService(mock(ProjectRepository.class), resources, tasks, taskAllocations, projectAllocations, gantt, null);
+    private final WorkloadService service = new WorkloadService(mock(ProjectRepository.class), resources, tasks, taskAllocations, projectAllocations, mock(WorkCalendarExceptionRepository.class), gantt, null);
 
     private final LocalDate base = LocalDate.now().plusDays(10);
     private Space space;

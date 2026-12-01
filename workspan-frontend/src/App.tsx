@@ -2,21 +2,29 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { authService } from './api/authService'
 import { accessService } from './api/accessService'
 import { canOrganization } from './api/accessPermissions'
-import { getApiErrorMessage } from './api/http'
+import { getApiErrorMessage, onSessionExpired } from './api/http'
 import { organizationService } from './api/organizationService'
 import type { AuthUser, EffectiveAccess, Organization } from './api/types'
 import { WorkspaceCrud, type WorkspaceSection } from './features/workspace/WorkspaceCrud'
 import { EmployeesManager } from './features/employees/EmployeesManager'
+import { OrganizationSettings } from './features/workspace/OrganizationSettings'
+import { PasswordResetPage } from './features/auth/PasswordResetPage'
+import { DeadlineReminderBell } from './components/DeadlineReminderBell'
 import './App.css'
+import './design-system.css'
+import './system-polish.css'
 
 type AuthForm = { organizationName: string; displayName: string; email: string; password: string }
 
+const NO_ORGANIZATIONS: Organization[] = []
+
 
 function App() {
-  const [pathname, setPathname] = useState(() => window.location.pathname)
-  const [organizations, setOrganizations] = useState<Organization[]>([])
-  const [listLoading, setListLoading] = useState(true)
-  const [listError, setListError] = useState('')
+  /** The URL the user asked for; `pathname` below is where they actually land once permission redirects apply. */
+  const [requestedPath, setPathname] = useState(() => window.location.pathname)
+  const [loadedOrganizations, setOrganizations] = useState<Organization[]>([])
+  const [organizationsLoading, setListLoading] = useState(true)
+  const [organizationsError, setListError] = useState('')
   const [search, setSearch] = useState('')
   const [detail, setDetail] = useState<Organization | null>(null)
   const [detailError, setDetailError] = useState<{ id: string; message: string } | null>(null)
@@ -26,15 +34,15 @@ function App() {
   const [authSaving, setAuthSaving] = useState(false)
   const [authReady, setAuthReady] = useState(false)
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
-  const [effectiveAccess, setEffectiveAccess] = useState<EffectiveAccess | null>(null)
-  const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSection>('overview')
+  /** Access loaded for a given user; it only counts while that user is still the signed-in one. */
+  const [loadedAccess, setLoadedAccess] = useState<{ user: AuthUser; access: EffectiveAccess | null } | null>(null)
+  const [selectedSection, setWorkspaceSection] = useState<WorkspaceSection>('overview')
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' })
   const [passwordError, setPasswordError] = useState('')
   const [passwordSaving, setPasswordSaving] = useState(false)
+  /** Page to reopen after signing in again when the session expired. */
+  const [returnPath, setReturnPath] = useState<string | null>(null)
 
-  const detailId = pathname === '/organizations/new' ? null : /^\/organizations\/([^/]+)$/.exec(pathname)?.[1] ?? null
-  const isOrganizationsPage = pathname === '/organizations'
-  const isEmployeesPage = pathname === '/employees'
 
   function navigate(path: string) {
     window.history.pushState({}, '', path)
@@ -49,21 +57,26 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!authUser) { setEffectiveAccess(null); return }
+    if (!authUser) return
     let active = true
-    accessService.effective().then(data => { if (active) setEffectiveAccess(data) }).catch(() => { if (active) setEffectiveAccess(null) })
+    accessService.effective()
+      .then(access => { if (active) setLoadedAccess({ user: authUser, access }) })
+      .catch(() => { if (active) setLoadedAccess({ user: authUser, access: null }) })
     return () => { active = false }
   }, [authUser])
 
+  const effectiveAccess = authUser && loadedAccess?.user === authUser ? loadedAccess.access : null
+
   const canViewOrganization = canOrganization(effectiveAccess, 'organization.view')
+  const canEditOrganization = canOrganization(effectiveAccess, 'organization.edit')
   const canUseEmployeeSection = ['employee.view', 'employee.create', 'employee.manage_accounts'].some(key => canOrganization(effectiveAccess, key)
     || Object.values(effectiveAccess?.spacePermissions ?? {}).some(permissions => permissions.includes(key)))
   const hasWorkspacePermission = (keys: string[]) => keys.some(key => canOrganization(effectiveAccess, key)
     || Object.values(effectiveAccess?.spacePermissions ?? {}).some(permissions => permissions.includes(key))
     || Object.values(effectiveAccess?.projectPermissions ?? {}).some(permissions => permissions.includes(key)))
   const canUseSpaces = hasWorkspacePermission(['space.view', 'space.create', 'space.edit', 'space.delete', 'project.create'])
-  const canUseProjects = hasWorkspacePermission(['project.view', 'project.create', 'project.edit', 'project.delete', 'project.resources.manage'])
-  const canUseTasks = hasWorkspacePermission(['task.view', 'task.view.kanban', 'task.view.scrum', 'task.create', 'task.edit', 'task.delete', 'project.resources.manage'])
+  const canUseProjects = hasWorkspacePermission(['project.view', 'project.create', 'project.edit', 'project.delete', 'project.resources.manage', 'meeting.view', 'meeting.manage'])
+  const canUseTasks = hasWorkspacePermission(['task.view', 'task.view.kanban', 'task.view.scrum', 'task.create', 'task.edit', 'task.delete', 'task.comment', 'task.attachment.manage', 'task.sprint.manage', 'project.resources.manage'])
   const canUseResources = hasWorkspacePermission(['resource.pool.view', 'resource.pool.manage'])
   const canUseAccessManagement = hasWorkspacePermission(['access.manage'])
   const canUseAnalytics = hasWorkspacePermission(['analytics.view'])
@@ -73,33 +86,48 @@ function App() {
   const canViewAnalyticsPools = hasWorkspacePermission(['resource.pool.view', 'resource.pool.manage', 'project.resources.manage'])
   const firstAvailableSection: WorkspaceSection = canViewOrganization ? 'overview'
     : canUseSpaces ? 'spaces' : canUseProjects ? 'projects' : canUseTasks ? 'tasks' : canUseGantt ? 'gantt'
-      : canUseWorkload ? 'workload' : canUseResources ? 'resources' : canUseAccessManagement ? 'access' : canUseAnalytics ? 'analytics' : 'overview'
+      : canUseWorkload ? 'workload' : canUseResources ? 'resources' : canUseAccessManagement ? 'access' : canUseAnalytics ? 'analytics' : canEditOrganization ? 'settings' : 'overview'
 
-  useEffect(() => {
-    if (!authUser || !effectiveAccess || !isOrganizationsPage) return
-    const allowed: Record<WorkspaceSection, boolean> = {
-      overview: canViewOrganization, spaces: canUseSpaces, projects: canUseProjects, tasks: canUseTasks,
-      gantt: canUseGantt, workload: canUseWorkload, resources: canUseResources, access: canUseAccessManagement, analytics: canUseAnalytics,
-    }
-    if (allowed[workspaceSection]) return
-    if (canUseEmployeeSection && firstAvailableSection === 'overview') {
-      window.history.replaceState({}, '', '/employees')
-      setPathname('/employees')
-    }
-    else setWorkspaceSection(firstAvailableSection)
-  }, [authUser, effectiveAccess, isOrganizationsPage, workspaceSection, canViewOrganization, canUseSpaces, canUseProjects, canUseTasks, canUseGantt, canUseWorkload, canUseResources, canUseAccessManagement, canUseAnalytics, canUseEmployeeSection, firstAvailableSection])
+  const sectionAllowed: Record<WorkspaceSection, boolean> = {
+    overview: canViewOrganization, spaces: canUseSpaces, projects: canUseProjects, tasks: canUseTasks,
+    gantt: canUseGantt, workload: canUseWorkload, resources: canUseResources, access: canUseAccessManagement, analytics: canUseAnalytics, settings: canEditOrganization,
+  }
+  const accessKnown = !!authUser && !!effectiveAccess
+  // A section the user cannot open falls back to the first one they can.
+  const workspaceSection: WorkspaceSection = !accessKnown || sectionAllowed[selectedSection] ? selectedSection : firstAvailableSection
+  // Users without any workspace section but with employee rights land on /employees, and vice versa.
+  const pathname = !accessKnown ? requestedPath
+    : requestedPath === '/organizations' && !sectionAllowed[selectedSection] && firstAvailableSection === 'overview' && !canViewOrganization && canUseEmployeeSection ? '/employees'
+      : requestedPath === '/employees' && !canUseEmployeeSection ? '/organizations'
+        : requestedPath
+  const detailId = pathname === '/organizations/new' ? null : /^\/organizations\/([^/]+)$/.exec(pathname)?.[1] ?? null
+  const isOrganizationsPage = pathname === '/organizations'
+  const isEmployeesPage = pathname === '/employees'
 
+  // Keep the address bar on the page actually shown (cheap check, so it runs after every render).
   useEffect(() => {
-    if (authUser && effectiveAccess && isEmployeesPage && !canUseEmployeeSection) {
-      window.history.replaceState({}, '', '/organizations')
-      setPathname('/organizations')
-    }
-  }, [authUser, effectiveAccess, isEmployeesPage, canUseEmployeeSection])
+    if (pathname !== window.location.pathname) window.history.replaceState({}, '', pathname)
+  })
 
   function openWorkspaceSection(section: WorkspaceSection) {
     setWorkspaceSection(section)
     if (!isOrganizationsPage) navigate('/organizations')
   }
+
+  useEffect(() => onSessionExpired(() => {
+    const current = window.location.pathname
+    const protectedPage = current.startsWith('/organizations') || current === '/employees'
+    setReturnPath(protectedPage ? current : null)
+    setAuthUser(null)
+    setOrganizations([])
+    setDetail(null)
+    setAuthMode('organization')
+    setAuthForm(form => ({ ...form, password: '' }))
+    setAuthError('Votre session a expiré. Reconnectez-vous pour continuer.')
+    // Client-side navigation (not a reload) so the message above stays visible on the login page.
+    window.history.pushState({}, '', '/login')
+    setPathname('/login')
+  }), [])
 
   useEffect(() => {
     let active = true
@@ -121,7 +149,7 @@ function App() {
       return
     }
     if (authUser && pathname === '/') window.location.replace('/organizations')
-    else if (!authUser && pathname !== '/' && pathname !== '/login' && pathname !== '/register') window.location.replace('/login')
+    else if (!authUser && pathname !== '/' && pathname !== '/login' && pathname !== '/register' && pathname !== '/reset-password') window.location.replace('/login')
     else if (authUser && (pathname === '/login' || pathname === '/register')) window.location.replace('/organizations')
     else if (authUser && pathname === '/organizations/new') window.location.replace('/organizations')
   }, [authReady, authUser, pathname])
@@ -142,7 +170,7 @@ function App() {
   useEffect(() => {
     if (!authUser || !isOrganizationsPage) return
     if (!effectiveAccess) return
-    if (!canViewOrganization) { setListLoading(false); setOrganizations([]); setListError(''); return }
+    if (!canViewOrganization) return
     const controller = new AbortController()
     organizationService.list({ signal: controller.signal })
       .then(data => {
@@ -181,7 +209,8 @@ function App() {
     try {
       const user = registering ? await authService.register(authForm) : await authService.login({ email: authForm.email, password: authForm.password })
       setAuthUser(user)
-      navigate(user.mustChangePassword ? '/change-password' : '/organizations')
+      navigate(user.mustChangePassword ? '/change-password' : returnPath ?? '/organizations')
+      setReturnPath(null)
     } catch (cause) {
       setAuthError(getApiErrorMessage(cause, 'Impossible de vous connecter.'))
     } finally { setAuthSaving(false) }
@@ -207,6 +236,10 @@ function App() {
     }
   }
 
+  const organizations = canViewOrganization ? loadedOrganizations : NO_ORGANIZATIONS
+  const listLoading = canViewOrganization && organizationsLoading
+  const listError = canViewOrganization ? organizationsError : ''
+
   const totals = useMemo(() => organizations.reduce((sum, organization) => ({
     spaces: sum.spaces + organization.spaces,
     projects: sum.projects + organization.projects,
@@ -217,13 +250,14 @@ function App() {
   const currentDetail = detail?.id === detailId ? detail : null
   const currentDetailError = detailError?.id === detailId ? detailError.message : ''
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
-  const workspaceTitles: Record<WorkspaceSection, string> = { overview: 'Overview', spaces: 'Espaces', projects: 'Projets', tasks: 'Tâches', gantt: 'Planification (Gantt)', workload: 'Charge des ressources', resources: 'Pools de ressources', access: 'Rôles et permissions', analytics: 'Analyses' }
+  const workspaceTitles: Record<WorkspaceSection, string> = { overview: 'Aperçu', spaces: 'Espaces', projects: 'Projets', tasks: 'Tâches', gantt: 'Planification (Gantt)', workload: 'Charge des ressources', resources: 'Pools de ressources', access: 'Rôles et permissions', analytics: 'Analyses', settings: 'Paramètres de l’organisation' }
   const pageTitle = detailId ? 'Fiche organisation' : isEmployeesPage ? 'Employés' : isOrganizationsPage ? workspaceTitles[workspaceSection] : 'Organisations'
 
   async function logout() {
     await authService.logout().catch(() => undefined)
     setAuthUser(null)
     setOrganizations([])
+    setReturnPath(null)
     navigate('/')
   }
 
@@ -233,8 +267,10 @@ function App() {
 
   if (pathname === '/register' || pathname === '/login') {
     const registering = pathname === '/register'
-    return <main className="app-shell"><section className="main-panel" style={{ maxWidth: 560, margin: '8vh auto', borderRadius: 18 }}><div className="content"><a className="brand" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><span className="brand-mark">W</span> Workspan</a><div className="page-heading compact-heading"><div><p className="eyebrow">ESPACE DE TRAVAIL</p><h1>{registering ? 'Créez votre espace' : 'Connexion'}</h1><p className="subtitle">{registering ? 'Votre organisation et votre compte administrateur seront créés ensemble.' : 'Connectez-vous à votre espace Workspan.'}</p></div></div>{!registering && <div className="auth-tabs" role="tablist" aria-label="Type de connexion"><button type="button" role="tab" aria-selected={authMode === 'organization'} className={authMode === 'organization' ? 'active' : ''} onClick={() => { setAuthMode('organization'); setAuthError('') }}>Organisation</button><button type="button" role="tab" aria-selected={authMode === 'employee'} className={authMode === 'employee' ? 'active' : ''} onClick={() => { setAuthMode('employee'); setAuthError('') }}>Employé</button></div>}<p className="auth-mode-hint">{!registering && authMode === 'employee' ? 'Utilisez les identifiants envoyés par votre organisation.' : ''}</p><section className="form-panel"><form className="organization-form" onSubmit={submitAuth}><div className="form-grid">{registering && <><div className="form-field full-width"><label htmlFor="auth-org">Nom de l’organisation <span>*</span></label><input id="auth-org" required maxLength={50} value={authForm.organizationName} onChange={event => setAuthForm({ ...authForm, organizationName: event.target.value })} /></div><div className="form-field full-width"><label htmlFor="auth-name">Votre nom <span>*</span></label><input id="auth-name" required maxLength={100} value={authForm.displayName} onChange={event => setAuthForm({ ...authForm, displayName: event.target.value })} /></div></>}<div className="form-field full-width"><label htmlFor="auth-email">E-mail <span>*</span></label><input id="auth-email" type="email" required maxLength={254} autoComplete="email" value={authForm.email} onChange={event => setAuthForm({ ...authForm, email: event.target.value })} /></div><div className="form-field full-width"><label htmlFor="auth-password">Mot de passe <span>*</span></label><input id="auth-password" type="password" required minLength={10} autoComplete={registering ? 'new-password' : 'current-password'} value={authForm.password} onChange={event => setAuthForm({ ...authForm, password: event.target.value })} /><small className="field-hint">10 caractères minimum.</small></div></div>{authError && <div className="alert form-alert" role="alert">{authError}</div>}<div className="form-actions"><button className="primary-button" type="submit" disabled={authSaving}>{authSaving ? 'Patientez…' : registering ? 'Créer mon espace' : 'Se connecter'}</button><button type="button" className="text-button" onClick={() => navigate(registering ? '/login' : '/register')}>{registering ? 'Déjà inscrit ? Connexion' : 'Créer un compte'}</button></div></form></section></div></section></main>
+    return <main className="app-shell"><section className="main-panel" style={{ maxWidth: 560, margin: '8vh auto', borderRadius: 18 }}><div className="content"><a className="brand" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><span className="brand-mark">W</span> Workspan</a><div className="page-heading compact-heading"><div><p className="eyebrow">ESPACE DE TRAVAIL</p><h1>{registering ? 'Créez votre espace' : 'Connexion'}</h1><p className="subtitle">{registering ? 'Votre organisation et votre compte administrateur seront créés ensemble.' : 'Connectez-vous à votre espace Workspan.'}</p></div></div>{!registering && <div className="auth-tabs" role="tablist" aria-label="Type de connexion"><button type="button" role="tab" aria-selected={authMode === 'organization'} className={authMode === 'organization' ? 'active' : ''} onClick={() => { setAuthMode('organization'); setAuthError('') }}>Organisation</button><button type="button" role="tab" aria-selected={authMode === 'employee'} className={authMode === 'employee' ? 'active' : ''} onClick={() => { setAuthMode('employee'); setAuthError('') }}>Employé</button></div>}<p className="auth-mode-hint">{!registering && authMode === 'employee' ? 'Utilisez les identifiants envoyés par votre organisation.' : ''}</p><section className="form-panel"><form className="organization-form" onSubmit={submitAuth}><div className="form-grid">{registering && <><div className="form-field full-width"><label htmlFor="auth-org">Nom de l’organisation <span>*</span></label><input id="auth-org" required maxLength={50} value={authForm.organizationName} onChange={event => setAuthForm({ ...authForm, organizationName: event.target.value })} /></div><div className="form-field full-width"><label htmlFor="auth-name">Votre nom <span>*</span></label><input id="auth-name" required maxLength={100} value={authForm.displayName} onChange={event => setAuthForm({ ...authForm, displayName: event.target.value })} /></div></>}<div className="form-field full-width"><label htmlFor="auth-email">E-mail <span>*</span></label><input id="auth-email" type="email" required maxLength={254} autoComplete="email" value={authForm.email} onChange={event => setAuthForm({ ...authForm, email: event.target.value })} /></div><div className="form-field full-width"><label htmlFor="auth-password">Mot de passe <span>*</span></label><input id="auth-password" type="password" required minLength={10} autoComplete={registering ? 'new-password' : 'current-password'} value={authForm.password} onChange={event => setAuthForm({ ...authForm, password: event.target.value })} /><small className="field-hint">10 caractères minimum.</small></div></div>{authError && <div className="alert form-alert" role="alert">{authError}</div>}<div className="form-actions"><button className="primary-button" type="submit" disabled={authSaving}>{authSaving ? 'Patientez…' : registering ? 'Créer mon espace' : 'Se connecter'}</button><button type="button" className="text-button" onClick={() => navigate(registering ? '/login' : '/register')}>{registering ? 'Déjà inscrit ? Connexion' : 'Créer un compte'}</button>{!registering && <button type="button" className="text-button" onClick={() => navigate('/reset-password')}>Mot de passe oublié ?</button>}</div></form></section></div></section></main>
   }
+
+  if (pathname === '/reset-password' && !authUser) return <PasswordResetPage />
 
   if (pathname === '/change-password' && authUser) {
     return <main className="app-shell"><section className="main-panel" style={{ maxWidth: 560, margin: '8vh auto', borderRadius: 18 }}><div className="content"><a className="brand" href="/" onClick={event => event.preventDefault()}><span className="brand-mark">W</span> Workspan</a><div className="page-heading compact-heading"><div><p className="eyebrow">SECURITE DU COMPTE</p><h1>Choisissez un nouveau mot de passe</h1><p className="subtitle">Votre mot de passe temporaire ne peut servir qu'a la premiere connexion.</p></div></div><section className="form-panel"><form className="organization-form" onSubmit={event => void submitPasswordChange(event)}><div className="form-grid"><div className="form-field full-width"><label htmlFor="current-password">Mot de passe temporaire <span>*</span></label><input id="current-password" type="password" required autoComplete="current-password" value={passwordForm.current} onChange={event => setPasswordForm({ ...passwordForm, current: event.target.value })} /></div><div className="form-field full-width"><label htmlFor="new-password">Nouveau mot de passe <span>*</span></label><input id="new-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={passwordForm.next} onChange={event => setPasswordForm({ ...passwordForm, next: event.target.value })} /><small className="field-hint">12 caracteres minimum.</small></div><div className="form-field full-width"><label htmlFor="confirm-password">Confirmer le nouveau mot de passe <span>*</span></label><input id="confirm-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={passwordForm.confirm} onChange={event => setPasswordForm({ ...passwordForm, confirm: event.target.value })} /></div></div>{passwordError && <div className="alert form-alert" role="alert">{passwordError}</div>}<div className="form-actions"><button className="primary-button" type="submit" disabled={passwordSaving}>{passwordSaving ? 'Enregistrement...' : 'Modifier le mot de passe'}</button></div></form></section></div></section></main>
@@ -245,11 +281,12 @@ function App() {
       <aside className="sidebar">
         <a className="brand" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><span className="brand-mark">W</span> Workspan</a>
         {canViewOrganization && <><p className="nav-label">VUE D&#x27;ENSEMBLE</p><a className={`nav-item ${isOrganizationsPage && workspaceSection === 'overview' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('overview') }}><span>&#x2302;</span> Aper&#xE7;u</a></>}
-        {(canUseSpaces || canUseEmployeeSection || canUseResources || canUseAccessManagement) && <p className="nav-label">CONFIGURATION</p>}
+        {(canUseSpaces || canUseEmployeeSection || canUseResources || canUseAccessManagement || canEditOrganization) && <p className="nav-label">CONFIGURATION</p>}
         {canUseSpaces && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'spaces' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('spaces') }}><span>&#x25A6;</span> Espaces</a>}
         {canUseEmployeeSection && <a className={`nav-item ${isEmployeesPage ? 'active' : ''}`} href="/employees" onClick={event => { event.preventDefault(); navigate('/employees') }}><span>&#x2659;</span> Employ&#xE9;s</a>}
         {canUseResources && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'resources' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('resources') }}><span>&#x2B21;</span> Pools de ressources</a>}
         {canUseAccessManagement && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'access' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('access') }}><span>&#x26BF;</span> R&#xF4;les et permissions</a>}
+        {canEditOrganization && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'settings' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('settings') }}><span>&#x2699;</span> Param&#xE8;tres</a>}
         {(canUseProjects || canUseTasks || canUseGantt) && <p className="nav-label">R&#xC9;ALISATION</p>}
         {canUseProjects && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'projects' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('projects') }}><span>&#x25C8;</span> Projets</a>}
         {canUseTasks && <a className={`nav-item ${isOrganizationsPage && workspaceSection === 'tasks' ? 'active' : ''}`} href="/organizations" onClick={event => { event.preventDefault(); openWorkspaceSection('tasks') }}><span>&#x2611;</span> T&#xE2;ches</a>}
@@ -261,7 +298,7 @@ function App() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><span>Workspan <b>/</b> {pageTitle}</span><span className="connection">{authUser?.displayName} · <button type="button" className="logout-button" onClick={() => void logout()}>Déconnexion</button></span></header>
+        <header className="topbar"><span>Workspan <b>/</b> {pageTitle}</span><span className="connection"><DeadlineReminderBell />{authUser?.displayName} · <button type="button" className="logout-button" onClick={() => void logout()}>Déconnexion</button></span></header>
         <div className="content">
           {isOrganizationsPage && <>
             {workspaceSection === 'overview' && canViewOrganization && <><div className="page-heading"><div><p className="eyebrow">{today}</p><h1>Bonjour, {authUser?.displayName.split(' ')[0]} ! <span>✳</span></h1><p className="subtitle">Bienvenue dans l’espace de travail de {authUser?.organizationName}.</p></div></div>
@@ -280,7 +317,8 @@ function App() {
               <div className="list-toolbar"><label className="search-box"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher une organisation" aria-label="Rechercher une organisation" /></label><button className="secondary-button" onClick={() => void loadOrganizations()}>↻ Actualiser</button></div>
               {listLoading ? <div className="empty-state">Chargement des organisations…</div> : organizations.length === 0 ? <div className="empty-state"><div className="empty-icon">◫</div><strong>Aucune organisation pour le moment</strong><p>Créez votre première organisation pour commencer.</p><button className="primary-button" onClick={() => navigate('/organizations/new')}>＋ Créer une organisation</button></div> : filteredOrganizations.length === 0 ? <div className="empty-state"><strong>Aucun résultat</strong><p>Essayez un autre nom d’organisation.</p></div> : <div className="org-list">{filteredOrganizations.map(organization => <button className="org-row" key={organization.id} onClick={() => navigate(`/organizations/${organization.id}`)}><div className="org-mark">{organization.name.charAt(0).toUpperCase()}</div><div className="org-name"><strong>{organization.name}</strong><small>Créée le {new Date(organization.createdAt).toLocaleDateString('fr-FR')}</small></div><div className="org-metric"><strong>{organization.spaces}</strong><small>Espaces</small></div><div className="org-metric"><strong>{organization.projects}</strong><small>Projets</small></div><div className="org-metric"><strong>{organization.tasks}</strong><small>Tâches</small></div><span className="row-arrow">›</span></button>)}</div>}
             </section></>}
-            {workspaceSection !== 'overview' && <WorkspaceCrud section={workspaceSection} access={effectiveAccess} canViewAnalyticsEmployees={canViewAnalyticsEmployees} canViewAnalyticsPools={canViewAnalyticsPools} onChange={() => { void loadOrganizations() }} />}
+            {workspaceSection === 'settings' && canEditOrganization && authUser && <div className="settings-page"><div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Param&#xE8;tres de l’organisation</h1><p className="subtitle">G&#xE9;rez les informations et les coordonn&#xE9;es de votre espace.</p></div></div><OrganizationSettings organizationId={authUser.organizationId} onSaved={saved => setAuthUser(current => current ? { ...current, organizationName: saved.name } : current)} /></div>}
+            {workspaceSection !== 'overview' && workspaceSection !== 'settings' && <WorkspaceCrud section={workspaceSection} access={effectiveAccess} canViewAnalyticsEmployees={canViewAnalyticsEmployees} canViewAnalyticsPools={canViewAnalyticsPools} onChange={() => { void loadOrganizations() }} />}
           </>}
 
           {isEmployeesPage && canUseEmployeeSection && <>

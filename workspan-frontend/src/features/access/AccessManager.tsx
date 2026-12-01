@@ -25,6 +25,13 @@ export function AccessManager() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const contextKey = `${scope}:${contextId}:${currentUserId}`
+  const [loadedContextKey, setLoadedContextKey] = useState(contextKey)
+  // Reset while rendering when the input changes (instead of in the effect) so stale data is never shown.
+  if (loadedContextKey !== contextKey) {
+    setLoadedContextKey(contextKey)
+    if (contextId) { setLoading(true); setError(''); setEditingId(null); setRoleName(''); setSelectedPermissions([]) }
+  }
 
   useEffect(() => {
     let active = true
@@ -69,7 +76,6 @@ export function AccessManager() {
   useEffect(() => {
     if (!contextId) return
     let active = true
-    setLoading(true); setError(''); setEditingId(null); setRoleName(''); setSelectedPermissions([])
     Promise.all([accessService.roles(scope, contextId), accessService.assignments(scope, contextId), accessService.members(scope, contextId)])
       .then(([roleData, assignmentData, memberData]) => {
         if (!active) return
@@ -89,17 +95,26 @@ export function AccessManager() {
     const permissions = new Set(role.permissionKeys)
     if (permissions.has('workload.manage')) permissions.add('workload.view')
     if (permissions.has('gantt.schedule.manage') || permissions.has('gantt.dependencies.manage')) permissions.add('gantt.view')
+    if (permissions.has('organization.edit')) permissions.add('organization.view')
+    if (permissions.has('task.sprint.manage')) { permissions.add('task.view.scrum'); permissions.add('task.edit') }
+    if (permissions.has('task.attachment.manage')) permissions.add('task.view')
     setEditingId(role.id); setRoleName(role.name); setSelectedPermissions([...permissions]); setError('')
   }
 
   function togglePermission(key: string, checked: boolean) {
     const requiredView = key === 'workload.manage' ? 'workload.view'
-      : key === 'gantt.schedule.manage' || key === 'gantt.dependencies.manage' ? 'gantt.view' : null
+      : key === 'gantt.schedule.manage' || key === 'gantt.dependencies.manage' ? 'gantt.view'
+        : key === 'organization.edit' ? 'organization.view' : key === 'task.attachment.manage' ? 'task.view' : null
     const dependentPermissions = key === 'workload.view' ? ['workload.manage']
-      : key === 'gantt.view' ? ['gantt.schedule.manage', 'gantt.dependencies.manage'] : []
+      : key === 'gantt.view' ? ['gantt.schedule.manage', 'gantt.dependencies.manage']
+        : key === 'organization.view' ? ['organization.edit'] : []
     setSelectedPermissions(current => {
-      const next = checked ? [...current, key, ...(requiredView ? [requiredView] : [])]
-        : [ ...current.filter(item => item !== key && !(dependentPermissions.includes(item) && !checked)) ]
+      const required = key === 'task.sprint.manage' ? ['task.view.scrum', 'task.edit'] : requiredView ? [requiredView] : []
+      const dependents = key === 'task.view.scrum' || key === 'task.edit'
+        ? ['task.sprint.manage'] : dependentPermissions
+      if (key === 'task.view') dependents.push('task.attachment.manage')
+      const next = checked ? [...current, key, ...required]
+        : [ ...current.filter(item => item !== key && !(dependents.includes(item) && !checked)) ]
       return [...new Set(next)]
     })
   }

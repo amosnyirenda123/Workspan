@@ -14,6 +14,9 @@ public class Space extends BaseEntity {
     @Size(max = 50)
     @Column(nullable = false, length = 50)
     private String name;
+    @Size(max = 500)
+    @Column(length = 500)
+    private String description;
 
     public Space() {
     }
@@ -37,5 +40,13 @@ public class Space extends BaseEntity {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 }

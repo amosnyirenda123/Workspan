@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { canProject, canSpace } from '../../api/accessPermissions'
 import { getApiErrorMessage } from '../../api/http'
 import { projectService } from '../../api/projectService'
 import { spaceService } from '../../api/spaceService'
-import type { EffectiveAccess, LevelingAction, LevelingProposal, Project, Space, TaskStatus, Workload, WorkloadAssignment, WorkloadCandidate, WorkloadResource } from '../../api/types'
+import type { EffectiveAccess, LevelingAction, LevelingProposal, Project, Space, TaskStatus, WorkCalendarException, Workload, WorkloadAssignment, WorkloadCandidate, WorkloadResource } from '../../api/types'
 import { workloadService, type WorkloadScope } from '../../api/workloadService'
 import './workload.css'
 
@@ -18,7 +18,8 @@ const fmt = (value: string | null | undefined) => value ? toDate(value).toLocale
 const isoDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const addDays = (iso: string, days: number) => { const date = toDate(iso); date.setDate(date.getDate() + days); return isoDay(date) }
 const band = (utilisation: number) => utilisation <= 0 ? 'empty' : utilisation > 100 ? 'over' : utilisation >= 80 ? 'full' : 'low'
-const loadLabel = (resource: WorkloadResource, value: number) => resource.unit === 'PERCENT' ? `${value} %` : `${value}/${resource.capacity} u.`
+const hours = (minutes: number) => `${(minutes / 60).toFixed(1).replace('.', ',')} h`
+const loadLabel = (resource: WorkloadResource, value: number) => resource.unit === 'MINUTES' ? hours(value) : `${value}/${resource.capacity} u.`
 
 type ScopeOption = { key: string; label: string; scope: WorkloadScope; spaceId: string }
 
@@ -38,6 +39,7 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [calendarOpen, setCalendarOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -59,6 +61,7 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
   const canManage = !!option && (option.scope.kind === 'space'
     ? canSpace(access, option.scope.id, 'workload.manage')
     : canProject(access, option.scope.id, option.spaceId, 'workload.manage'))
+  const canManageCalendar = !!option && option.scope.kind === 'space' && canManage
 
   useEffect(() => {
     if (!option) return
@@ -113,18 +116,21 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
 
   return <div className="workload-manager">
     <div className="crud-heading workload-heading">
-      <div><p className="eyebrow">CHARGE DE TRAVAIL</p><h2>Charge des ressources</h2><p>Charge quotidienne des employés (% de la journée) et des équipements (unités), tous projets confondus. Calculée par le serveur à partir des dates prévues des tâches.</p></div>
+      <div><p className="eyebrow">CHARGE DE TRAVAIL</p><h2>Charge des ressources</h2><p>Effort estimé en heures réparti entre les personnes affectées sur leurs jours disponibles. Calendrier standard : lundi-vendredi, 8 h/jour.</p></div>
       <div className="workload-toolbar">
         <div className="form-field"><label htmlFor="workload-scope">Périmètre</label><select id="workload-scope" value={scopeKey} onChange={event => changeScope(event.target.value)}>{options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></div>
         <div className="form-field"><label htmlFor="workload-from">Du</label><input id="workload-from" type="date" value={from} onChange={event => { if (event.target.value) { setLoading(true); setFrom(event.target.value) } }} /></div>
         <div className="form-field"><label htmlFor="workload-weeks">Durée</label><select id="workload-weeks" value={weeks} onChange={event => { setLoading(true); setWeeks(Number(event.target.value)) }}>{[2, 4, 8, 12, 26].map(value => <option key={value} value={value}>{value} semaines</option>)}</select></div>
         <button type="button" className="secondary-button" disabled={loading || saving} onClick={() => reload()}>Actualiser</button>
-        {canManage && <button type="button" className="primary-button" aria-busy={saving} disabled={loading || saving || !data?.summary.overloadDays} onClick={() => void propose()}>Proposer un lissage</button>}
+        {canManageCalendar && <button type="button" className="secondary-button" onClick={() => setCalendarOpen(current => !current)}>{calendarOpen ? 'Fermer le calendrier' : 'Gérer le calendrier'}</button>}
+        {canManage && <button type="button" className="primary-button" title="Voir des propositions pour réduire les surcharges sans repousser la fin du projet." aria-busy={saving} disabled={loading || saving || !data?.summary.overloadDays} onClick={() => void propose()}>Analyser le rééquilibrage</button>}
       </div>
+      <p className="workload-toolbar-hint">Choisissez un espace ou un projet, puis la période à examiner. Les changements ne sont appliqués qu’après validation.</p>
     </div>
 
     {error && <div className="alert crud-alert" role="alert">{error}</div>}
     {notice && <div className="workload-notice" role="status">{notice}</div>}
+    {calendarOpen && option && canManageCalendar && <CalendarPanel spaceId={option.spaceId} resources={data?.resources.filter(resource => resource.type === 'HUMAN') ?? []} onClose={() => setCalendarOpen(false)} onChanged={() => reload('Calendrier mis à jour.')} />}
 
     {loading && !data ? <div className="empty-state">Calcul de la charge…</div> : data && <>
       <section className="workload-kpis" aria-label="Synthèse de la charge">
@@ -132,14 +138,16 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
         <article><span>Pic de charge</span><strong>{data.summary.peakUtilisation} %</strong><small>sur la période</small></article>
         <article><span>Charge moyenne</span><strong>{data.summary.averageUtilisation} %</strong><small>{fmt(data.from)} → {fmt(data.to)}</small></article>
         <article><span>Affectations non planifiées</span><strong>{data.summary.unscheduledAssignments}</strong><small>sans dates, non comptées</small></article>
+        <article><span>Affectations sans estimation</span><strong>{data.summary.unestimatedAssignments}</strong><small>ajoutez les heures estimées sur les tâches</small></article>
       </section>
 
       {proposal && <LevelingPanel proposal={proposal} chosen={chosenActions} saving={saving} onToggle={index => setChosenActions(current => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next })}
         onApply={applyProposal} onClose={() => setProposal(null)} />}
 
       {data.resources.length === 0 ? <div className="empty-state"><strong>Aucune ressource</strong><p>Aucun employé ni équipement dans ce périmètre.</p></div> : <>
+        <div className="workload-guide"><span className="workload-guide-icon" aria-hidden="true">i</span><p><strong>Comment lire cette grille</strong><span>Chaque ligne représente une ressource, chaque colonne un jour. La couleur indique la charge par rapport à sa capacité. Sélectionnez une personne pour voir ses tâches et les options de rééquilibrage.</span></p></div>
         <Heatmap data={data} selectedId={selectedId} onSelect={id => setSelectedId(current => current === id ? null : id)} />
-        <div className="workload-legend"><span><i className="cell-low" />Moins de 80 %</span><span><i className="cell-full" />80 à 100 %</span><span><i className="cell-over" />Surcharge (&gt; 100 %)</span><span><i className="cell-today" />Aujourd’hui</span></div>
+        <div className="workload-legend" aria-label="Légende de la charge"><span><i className="cell-low" />Disponible · moins de 80 %</span><span><i className="cell-full" />Presque complète · 80–100 %</span><span><i className="cell-over" />Surcharge · plus de 100 %</span><span><i className="cell-non-working" />Non travaillé</span><span><i className="cell-today" />Aujourd’hui</span></div>
       </>}
 
       {selected && <ResourceDetails key={selected.resourceId} resource={selected} canManage={canManage} saving={saving} onClose={() => setSelectedId(null)}
@@ -153,6 +161,55 @@ export function WorkloadManager({ access }: { access: EffectiveAccess | null }) 
         }, 'Décalage impossible.')} />}
     </>}
   </div>
+}
+
+function CalendarPanel({ spaceId, resources, onClose, onChanged }: { spaceId: string; resources: WorkloadResource[]; onClose: () => void; onChanged: () => void }) {
+  const [items, setItems] = useState<WorkCalendarException[]>([])
+  const [date, setDate] = useState(isoDay(new Date()))
+  const [resourceId, setResourceId] = useState('')
+  const [availableHours, setAvailableHours] = useState('8')
+  const [description, setDescription] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    workloadService.calendar(spaceId).then(result => { if (active) setItems(result) })
+      .catch(cause => { if (active) setError(getApiErrorMessage(cause, 'Impossible de charger le calendrier.')) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [spaceId])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError('')
+    try {
+      const saved = await workloadService.saveCalendar(spaceId, { date, resourceId: resourceId || null, availableHours: Number(availableHours), description: description.trim() || null })
+      setItems(current => [...current.filter(item => !(item.date === saved.date && item.resourceId === saved.resourceId)), saved].sort((a, b) => a.date.localeCompare(b.date)))
+      setDescription(''); onChanged()
+    } catch (cause) { setError(getApiErrorMessage(cause, 'Impossible d’enregistrer cette disponibilité.')) }
+    finally { setSaving(false) }
+  }
+
+  async function remove(item: WorkCalendarException) {
+    setSaving(true); setError('')
+    try { await workloadService.removeCalendar(spaceId, item.id); setItems(current => current.filter(value => value.id !== item.id)); onChanged() }
+    catch (cause) { setError(getApiErrorMessage(cause, 'Impossible de supprimer cette exception.')) }
+    finally { setSaving(false) }
+  }
+
+  return <section className="form-panel workload-calendar" aria-label="Calendrier de travail">
+    <div className="section-heading"><div><h2>Calendrier de travail</h2><p>Lundi-vendredi, 8 h par jour par défaut. Une exception personnelle remplace celle de l’espace pour cette personne.</p></div><button type="button" className="panel-close-button" onClick={onClose} aria-label="Fermer">×</button></div>
+    {error && <div className="alert" role="alert">{error}</div>}
+    <form className="form-grid" onSubmit={event => void submit(event)}>
+      <div className="form-field"><label htmlFor="calendar-date">Date</label><input id="calendar-date" type="date" required value={date} onChange={event => setDate(event.target.value)} /></div>
+      <div className="form-field"><label htmlFor="calendar-resource">Personne concernée</label><select id="calendar-resource" value={resourceId} onChange={event => setResourceId(event.target.value)}><option value="">Tout l’espace (jour férié)</option>{resources.map(resource => <option key={resource.resourceId} value={resource.resourceId}>{resource.name}</option>)}</select></div>
+      <div className="form-field"><label htmlFor="calendar-hours">Heures disponibles</label><input id="calendar-hours" type="number" min="0" max="24" step="0.25" required value={availableHours} onChange={event => setAvailableHours(event.target.value)} /><small>0 indique un jour non travaillé.</small></div>
+      <div className="form-field"><label htmlFor="calendar-description">Motif</label><input id="calendar-description" maxLength={160} value={description} onChange={event => setDescription(event.target.value)} placeholder="Jour férié, congé…" /></div>
+      <div className="form-actions"><button type="submit" className="primary-button" disabled={saving || loading}>{saving ? 'Enregistrement…' : 'Enregistrer la disponibilité'}</button></div>
+    </form>
+    {loading ? <p>Chargement du calendrier…</p> : items.length ? <div className="workload-calendar-list">{items.map(item => <article key={item.id}><div><strong>{fmt(item.date)} · {item.resourceName ?? 'Tout l’espace'}</strong><small>{item.availableHours} h disponibles{item.description ? ` · ${item.description}` : ''}</small></div><button type="button" className="danger-button" disabled={saving} onClick={() => void remove(item)}>Supprimer</button></article>)}</div> : <p className="workload-ok">Aucune exception enregistrée.</p>}
+  </section>
 }
 
 function Heatmap({ data, selectedId, onSelect }: { data: Workload; selectedId: string | null; onSelect: (id: string) => void }) {
@@ -180,8 +237,8 @@ function Heatmap({ data, selectedId, onSelect }: { data: Workload; selectedId: s
         <div className="workload-months">{months.map(month => <span key={month.index} style={{ left: month.index * cell, width: month.length * cell }}>{month.length * cell > 70 ? month.label : ''}</span>)}</div>
         <div className="workload-days">{days.map((date, index) => <span key={index} className={`${date.getDay() % 6 === 0 ? 'weekend' : ''} ${index === todayIndex ? 'today' : ''}`} style={{ width: cell }}>{cell >= 16 ? date.getDate() : ''}</span>)}</div>
         {data.resources.map(resource => <div key={resource.resourceId} className={`workload-row ${resource.resourceId === selectedId ? 'selected' : ''}`} onClick={() => onSelect(resource.resourceId)}>
-          {resource.utilisation.map((value, index) => <span key={index} className={`workload-cell cell-${band(value)} ${index === todayIndex ? 'today' : ''}`} style={{ width: cell }}
-            title={`${resource.name} · ${days[index].toLocaleDateString('fr-FR')} : ${loadLabel(resource, resource.load[index])}${value > 100 ? ' — surcharge' : ''}`}>{showValues && value > 0 ? value : ''}</span>)}
+          {resource.utilisation.map((value, index) => <span key={index} className={`workload-cell cell-${band(value)} ${resource.dailyCapacity[index] === 0 ? 'non-working' : ''} ${index === todayIndex ? 'today' : ''}`} style={{ width: cell }}
+            title={`${resource.name} · ${days[index].toLocaleDateString('fr-FR')} : ${loadLabel(resource, resource.load[index])} / ${loadLabel(resource, resource.dailyCapacity[index])}${resource.dailyCapacity[index] === 0 ? ' · non travaillé' : value > 100 ? ' — surcharge' : ''}`}>{showValues && value > 0 ? value : ''}</span>)}
         </div>)}
       </div>
     </div>
@@ -208,7 +265,8 @@ function ResourceDetails({ resource, canManage, saving, onClose, onReassign, onS
 
   const human = resource.type === 'HUMAN'
   return <section className="form-panel workload-details" aria-label={`Charge de ${resource.name}`}>
-    <div className="section-heading"><div><h2>{resource.name}</h2><p>{human ? 'Capacité : 100 % par jour' : `Capacité : ${resource.capacity} unité(s)`} · pic {loadLabel(resource, resource.peakLoad)} ({resource.peakUtilisation} %) · moyenne {resource.averageUtilisation} %</p></div><button type="button" className="panel-close-button" onClick={onClose} aria-label="Fermer">×</button></div>
+    <div className="section-heading"><div><h2>{resource.name}</h2><p>{human ? `Capacité standard : ${hours(resource.capacity)}/jour` : `Capacité : ${resource.capacity} unité(s)`} · pic {loadLabel(resource, resource.peakLoad)} ({resource.peakUtilisation} %) · moyenne {resource.averageUtilisation} %</p></div><button type="button" className="panel-close-button" onClick={onClose} aria-label="Fermer">×</button></div>
+    <p className="workload-detail-hint">Les lignes détaillent les tâches prises en compte pour cette ressource. Utilisez <strong>Réaffecter</strong> pour comparer la charge après transfert, ou <strong>Décaler</strong> pour déplacer une tâche dans sa marge disponible.</p>
     {resource.overloads.length > 0 ? <ul className="workload-periods">{resource.overloads.map(period => <li key={period.start}>⚠ Surcharge du <strong>{fmt(period.start)}</strong> au <strong>{fmt(period.end)}</strong> ({period.days} j) · pic {loadLabel(resource, period.peakLoad)}</li>)}</ul>
       : <p className="workload-ok">Aucune surcharge sur la période.</p>}
     <div className="workload-table-scroll"><table className="workload-table">
@@ -221,7 +279,7 @@ function ResourceDetails({ resource, canManage, saving, onClose, onReassign, onS
           <td><strong>{assignment.critical && <span className="workload-critical" title="Chemin critique">●</span>}{assignment.taskName}</strong><small>{statusLabels[assignment.status]}</small></td>
           <td>{assignment.projectName}</td>
           <td>{assignment.scheduled ? <>{fmt(assignment.start)}<small>→ {fmt(assignment.end)}</small></> : <small>Non planifiée</small>}</td>
-          <td>{human ? `${assignment.load} %` : `${assignment.load} u.`}</td>
+          <td>{human ? assignment.estimated ? `${hours(assignment.effortMinutes)} total · ${hours(assignment.load)}/j` : 'Non estimée' : `${assignment.load} u.`}</td>
           <td>{assignment.freeFloatDays ?? '—'} j / {assignment.totalFloatDays ?? '—'} j</td>
           <td>{assignment.overloaded ? <span className="workload-badge over">En surcharge</span> : <span className="workload-badge">OK</span>}{assignment.critical && <span className="workload-badge critical">Critique</span>}</td>
           {canManage && <td className="workload-actions">{assignment.visible && assignment.status !== 'DONE' ? <>

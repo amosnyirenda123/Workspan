@@ -12,25 +12,31 @@ export type Organization = {
   tasks: number
   createdAt: string
 }
+export type OrganizationUpdateRequest = Pick<Organization, 'name' | 'description' | 'website' | 'contactEmail' | 'phone'>
 
-export type Space = { id: string; organizationId: string; name: string; createdAt: string }
-export type SpaceRequest = { name: string }
-export type Employee = { id: string; spaceId: string; spaceName: string; name: string; email: string | null; jobTitle: string | null; status: string; hasAccount: boolean; credentialEmailSentAt: string | null; createdAt: string }
+export type Space = { id: string; organizationId: string; name: string; description: string | null; createdAt: string }
+export type SpaceRequest = { name: string; description: string | null }
+export type Employee = { id: string; spaceId: string; spaceName: string; name: string; email: string | null; jobTitle: string | null; status: string; hasAccount: boolean; accountActive: boolean; credentialEmailSentAt: string | null; createdAt: string }
 export type EmployeeRequest = { spaceId: string; name: string; email: string; jobTitle?: string | null }
 export type EmployeeImportRow = EmployeeRequest & { rowNumber: number }
 export type EmployeeImportRequest = { employees: EmployeeImportRow[] }
-export type EmployeeImportRowResult = { rowNumber: number; status: 'CREATED' | 'SKIPPED'; message: string; employee: Employee | null }
+/** `code`/`params` give the reason of a SKIPPED row; translate them with describeResultReason (api/errors). */
+export type EmployeeImportRowResult = { rowNumber: number; status: 'CREATED' | 'SKIPPED'; message: string; employee: Employee | null; code: string | null; params: Record<string, unknown> }
 export type EmployeeImportResponse = { created: number; skipped: number; rows: EmployeeImportRowResult[] }
-export type CredentialDeliveryResult = { employeeId: string; email: string; status: 'SENT' | 'SKIPPED' | 'FAILED'; message: string; sentAt: string | null }
+/** `code`/`params` give the reason of a SKIPPED or FAILED delivery; translate them with describeResultReason (api/errors). */
+export type CredentialDeliveryResult = { employeeId: string; email: string; status: 'SENT' | 'SKIPPED' | 'FAILED'; message: string; sentAt: string | null; code: string | null; params: Record<string, unknown> }
 export type CredentialBatchResponse = { sent: number; skipped: number; failed: number; results: CredentialDeliveryResult[] }
 
 /** baselineStart/baselineEnd = planned dates; startDate/endDate = actual dates (derived from tasks). */
 export type Project = {
   id: string; spaceId: string; name: string; description: string | null
+  contributorSpaceIds: string[]
   baselineStart: string | null; baselineEnd: string | null
   startDate: string | null; endDate: string | null; createdAt: string
 }
 export type ProjectRequest = { spaceId: string; name: string; description?: string | null; baselineStart?: string | null; baselineEnd?: string | null }
+export type ProjectMeeting = { id: string; projectId: string; subject: string; description: string | null; startsAt: string; endsAt: string; organizerName: string; attendees: { id: string; name: string }[]; createdAt: string }
+export type MeetingAttendeeOption = { userId: string; displayName: string }
 export type ResourceType = 'HUMAN' | 'EQUIPMENT' | 'BUDGET'
 export type Resource = { id: string; spaceId: string; name: string; type: ResourceType; status: string; quantity: number | null; availableQuantity: number | null; amount: number | null; consumed: number | null; remaining: number | null; availableAmount: number | null; currency: string | null; email: string | null; jobTitle: string | null }
 export type ResourceRequest = { type: 'EQUIPMENT' | 'BUDGET'; name: string; quantity?: number; amount?: number; currency?: string }
@@ -49,13 +55,21 @@ export type AccessRoleRequest = { name: string; scope: RoleScope; contextId: str
 export type RoleAssignment = { userId: string; displayName: string; email: string; roleId: string; roleName: string; scope: RoleScope; assignedAt: string }
 
 export type TaskStatus = 'TODO' | 'STARTED' | 'BLOCKED' | 'DONE'
+export type TaskPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
 /** baselineStart/baselineEnd = planned dates; startDate/endDate = actual dates. */
 export type Task = {
-  id: string; projectId: string; name: string; status: TaskStatus
+  id: string; projectId: string; sprintId: string | null; name: string; status: TaskStatus; priority: TaskPriority; estimatePoints: number | null; estimateHours: number | null; dueDate: string | null
   baselineStart: string | null; baselineEnd: string | null
   startDate: string | null; endDate: string | null; progress: number; createdAt: string
 }
-export type TaskRequest = { projectId: string; name: string; status: TaskStatus; baselineStart?: string | null; baselineEnd?: string | null; startDate?: string | null; endDate?: string | null; progress?: number | null }
+export type SprintStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED'
+export type Sprint = { id: string; projectId: string; name: string; goal: string | null; startDate: string | null; endDate: string | null; status: SprintStatus; taskCount: number; completedTaskCount: number; createdAt: string }
+export type SprintRequest = { projectId: string; name: string; goal?: string | null; startDate?: string | null; endDate?: string | null; status: SprintStatus }
+  export type TaskRequest = { projectId: string; name: string; status: TaskStatus; priority: TaskPriority; estimatePoints: number | null; estimateHours: number | null; dueDate: string | null; baselineStart?: string | null; baselineEnd?: string | null; startDate?: string | null; endDate?: string | null; progress?: number | null }
+export type TaskComment = { id: string; taskId: string; authorId: string; authorName: string; body: string; createdAt: string }
+export type TaskDurationRequest = { id: string; taskId: string; requesterId: string; requesterName: string; currentEndDate: string | null; requestedEndDate: string; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reviewerName: string | null; reviewedAt: string | null; reviewNote: string | null; createdAt: string }
+export type TaskActivity = { id: string; taskId: string; projectId: string; actorId: string | null; actorName: string; action: string; summary: string; fieldName: string | null; oldValue: string | null; newValue: string | null; createdAt: string }
+export type TaskAttachment = { id: string; taskId: string; originalName: string; contentType: string; sizeBytes: number; uploadedByName: string; createdAt: string }
 
 export type DependencyType = 'FINISH_TO_START' | 'START_TO_START' | 'FINISH_TO_FINISH' | 'START_TO_FINISH'
 export type TaskDependency = { id: string; predecessorTaskId: string; predecessorName: string; successorTaskId: string; successorName: string; type: DependencyType; lag: number }
@@ -88,20 +102,21 @@ export type Gantt = {
 }
 export type WorkloadAssignment = {
   taskId: string | null; taskName: string; projectId: string | null; projectName: string; visible: boolean
-  status: TaskStatus; start: string | null; end: string | null; load: number
+  status: TaskStatus; start: string | null; end: string | null; load: number; effortMinutes: number; estimated: boolean
   critical: boolean; totalFloatDays: number | null; freeFloatDays: number | null; shiftable: boolean; overloaded: boolean; scheduled: boolean
 }
 export type WorkloadPeriod = { start: string; end: string; days: number; peakLoad: number; peakUtilisation: number; taskIds: string[] }
 export type WorkloadResource = {
-  resourceId: string; name: string; type: ResourceType; jobTitle: string | null; capacity: number; unit: 'PERCENT' | 'UNITS'
-  load: number[]; utilisation: number[]; peakLoad: number; peakUtilisation: number; averageUtilisation: number; overloadDays: number
+  resourceId: string; name: string; type: ResourceType; jobTitle: string | null; capacity: number; unit: 'MINUTES' | 'UNITS'
+  load: number[]; dailyCapacity: number[]; utilisation: number[]; peakLoad: number; peakUtilisation: number; averageUtilisation: number; overloadDays: number
   overloads: WorkloadPeriod[]; assignments: WorkloadAssignment[]
 }
 export type Workload = {
   from: string; to: string; today: string; days: number
-  summary: { resourcesAnalysed: number; overloadedResources: number; overloadDays: number; peakUtilisation: number; averageUtilisation: number; unscheduledAssignments: number }
+    summary: { resourcesAnalysed: number; overloadedResources: number; overloadDays: number; peakUtilisation: number; averageUtilisation: number; unscheduledAssignments: number; unestimatedAssignments: number }
   resources: WorkloadResource[]
 }
+export type WorkCalendarException = { id: string; date: string; resourceId: string | null; resourceName: string | null; availableHours: number; description: string | null }
 export type WorkloadCandidate = { resourceId: string; name: string; jobTitle: string | null; inProjectPool: boolean; peakUtilisationWithTask: number; averageUtilisation: number; fits: boolean }
 export type LevelingAction = {
   type: 'SHIFT' | 'REASSIGN'; taskId: string; taskName: string; projectName: string
