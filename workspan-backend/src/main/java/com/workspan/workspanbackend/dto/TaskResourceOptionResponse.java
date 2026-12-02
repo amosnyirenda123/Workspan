@@ -10,4 +10,5 @@ import java.util.UUID;
  * over the task period (100 - peak load). Employees can still be assigned above it: the result is reported as overload.
  */
 public record TaskResourceOptionResponse(UUID resourceId, String name, ResourceType type,
-        Integer availableQuantity, BigDecimal availableAmount, String currency, boolean assignedToTask) {}
+        Integer availableQuantity, BigDecimal availableAmount, String currency, String status,
+        boolean assignedToTask, boolean assignedToProject) {}

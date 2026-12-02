@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { getApiErrorMessage } from '../../api/http'
 import { sprintService } from '../../api/sprintService'
 import { taskService } from '../../api/taskService'
@@ -9,9 +9,8 @@ import './scrum.css'
 const statusLabels: Record<TaskStatus, string> = { TODO: 'À faire', STARTED: 'En cours', BLOCKED: 'Bloquée', DONE: 'Terminée' }
 const blankSprint = (projectId: string): SprintRequest => ({ projectId, name: '', goal: '', startDate: '', endDate: '', status: 'PLANNED' })
 
-export function ScrumPlanning({ projects, tasks, access, onTasksChanged }: { projects: Project[]; tasks: Task[]; access: EffectiveAccess | null; onTasksChanged: () => void }) {
-  const eligibleProjects = useMemo(() => projects.filter(project => canProject(access, project.id, project.spaceId, 'task.view.scrum')), [projects, access])
-  const [projectId, setProjectId] = useState('')
+export function ScrumPlanning({ projects, tasks, access, selectedProjectId, onResources, onTasksChanged }: { projects: Project[]; tasks: Task[]; access: EffectiveAccess | null; selectedProjectId: string; onResources: (taskId: string) => void; onTasksChanged: () => void }) {
+  const projectId = selectedProjectId
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [selectedSprintId, setSelectedSprintId] = useState('')
   const [form, setForm] = useState<SprintRequest>(blankSprint(''))
@@ -19,9 +18,6 @@ export function ScrumPlanning({ projects, tasks, access, onTasksChanged }: { pro
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    if (!eligibleProjects.some(project => project.id === projectId)) setProjectId(eligibleProjects[0]?.id ?? '')
-  }, [eligibleProjects, projectId])
   useEffect(() => { setForm(blankSprint(projectId)); setCreating(false) }, [projectId])
   useEffect(() => {
     if (!projectId) { setSprints([]); setSelectedSprintId(''); return }
@@ -34,10 +30,11 @@ export function ScrumPlanning({ projects, tasks, access, onTasksChanged }: { pro
     return () => { active = false }
   }, [projectId])
 
-  const project = eligibleProjects.find(item => item.id === projectId)
+  const project = projects.find(item => item.id === projectId && canProject(access, item.id, item.spaceId, 'task.view.scrum'))
   const sprint = sprints.find(item => item.id === selectedSprintId)
   const mayManageSprints = !!project && canProject(access, project.id, project.spaceId, 'task.sprint.manage')
   const mayEditTasks = !!project && canProject(access, project.id, project.spaceId, 'task.edit')
+  const mayManageResources = !!project && canProject(access, project.id, project.spaceId, 'project.resources.manage')
   const projectTasks = tasks.filter(task => task.projectId === projectId)
   const backlog = projectTasks.filter(task => !task.sprintId)
   const sprintTasks = projectTasks.filter(task => task.sprintId === sprint?.id)
@@ -96,16 +93,14 @@ export function ScrumPlanning({ projects, tasks, access, onTasksChanged }: { pro
   }
 
   return <section className="scrum-planning">
-    <header className="scrum-planning-header"><div><span className="task-workspace-eyebrow">PLANIFICATION SCRUM</span><h3>Sprints et backlog</h3><p>Planifiez un sprint daté, définissez son objectif et sélectionnez les tâches à engager.</p></div>
-      <label>Projet<select value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">Choisir un projet</option>{eligibleProjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    </header>
+    <header className="scrum-planning-header"><div><span className="task-workspace-eyebrow">PLANIFICATION SCRUM</span><h3>Sprints et backlog</h3><p>Planifiez un sprint daté, définissez son objectif et sélectionnez les tâches à engager.</p></div></header>
     {!project ? <div className="empty-state">Aucun projet avec une vue Scrum accessible.</div> : <>
       {error && <div className="alert form-alert" role="alert">{error}</div>}
       <div className="scrum-sprint-toolbar"><label>Sprint<select value={selectedSprintId} onChange={event => setSelectedSprintId(event.target.value)}><option value="">Sélectionner un sprint</option>{sprints.map(item => <option key={item.id} value={item.id}>{item.name} · {item.status === 'ACTIVE' ? 'En cours' : item.status === 'COMPLETED' ? 'Terminé' : 'Planifié'}</option>)}</select></label>{mayManageSprints && <button type="button" className="primary-button" onClick={() => { setCreating(value => !value); setError('') }}>＋ Nouveau sprint</button>}</div>
       {creating && mayManageSprints && <form className="scrum-sprint-form" onSubmit={saveSprint}><label>Nom<input required maxLength={100} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Sprint 1" /></label><label>Objectif<input maxLength={1000} value={form.goal ?? ''} onChange={event => setForm({ ...form, goal: event.target.value })} placeholder="Objectif du sprint" /></label><label>Début<input type="date" value={form.startDate ?? ''} onChange={event => setForm({ ...form, startDate: event.target.value })} /></label><label>Fin<input type="date" min={form.startDate || undefined} value={form.endDate ?? ''} onChange={event => setForm({ ...form, endDate: event.target.value })} /></label><button className="primary-button" disabled={busy}>{busy ? 'Création…' : 'Créer le sprint'}</button></form>}
       {sprint ? <><div className="scrum-sprint-summary"><div><div className="scrum-sprint-title"><h4>{sprint.name}</h4><span className={`scrum-status scrum-status-${sprint.status.toLowerCase()}`}>{sprint.status === 'ACTIVE' ? 'En cours' : sprint.status === 'COMPLETED' ? 'Terminé' : 'Planifié'}</span></div><p>{sprint.goal || 'Aucun objectif défini.'}</p><small>{sprint.startDate ?? 'Date à définir'} → {sprint.endDate ?? 'Date à définir'} · {sprint.completedTaskCount}/{sprint.taskCount} tâches terminées</small></div><div className="scrum-sprint-actions">{mayManageSprints && sprint.status === 'PLANNED' && <button className="secondary-button" disabled={busy} onClick={() => void changeSprintStatus('ACTIVE')}>Démarrer</button>}{mayManageSprints && sprint.status === 'ACTIVE' && <button className="secondary-button" disabled={busy} onClick={() => void changeSprintStatus('COMPLETED')}>Terminer</button>}{mayManageSprints && <button className="text-button" disabled={busy} onClick={() => void deleteSprint()}>Supprimer</button>}</div></div>
-        <div className="scrum-planning-columns"><section><header><div><h4>Backlog</h4><small>{backlog.length} tâches disponibles</small></div></header>{backlog.map(task => <article className="scrum-task-card" key={task.id}><strong>{task.name}</strong><span>{statusLabels[task.status]}</span>{mayManageSprints && mayEditTasks && <button disabled={busy || sprint.status === 'COMPLETED'} onClick={() => void assign(task, true)}>Planifier →</button>}</article>)}{!backlog.length && <p className="scrum-empty">Le backlog est vide.</p>}</section>
-          <section><header><div><h4>{sprint.status === 'ACTIVE' ? 'Sprint en cours' : 'Tâches du sprint'}</h4><small>{sprintTasks.length} tâches engagées</small></div></header>{sprintTasks.map(task => <article className="scrum-task-card" key={task.id}><strong>{task.name}</strong>{mayEditTasks ? <select aria-label={`Statut de ${task.name}`} value={task.status} disabled={busy || sprint.status === 'COMPLETED'} onChange={event => void setTaskStatus(task, event.target.value as TaskStatus)}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : <span>{statusLabels[task.status]}</span>}{mayManageSprints && mayEditTasks && <button disabled={busy || sprint.status === 'COMPLETED'} onClick={() => void assign(task, false)}>← Backlog</button>}</article>)}{!sprintTasks.length && <p className="scrum-empty">Ajoutez des tâches depuis le backlog pour planifier le sprint.</p>}</section></div>
+        <div className="scrum-planning-columns"><section><header><div><h4>Backlog</h4><small>{backlog.length} tâches disponibles</small></div></header>{backlog.map(task => <article className="scrum-task-card" key={task.id}><strong>{task.name}</strong><span>{statusLabels[task.status]}</span>{mayManageResources && <button disabled={busy} onClick={() => onResources(task.id)}>Ressources</button>}{mayManageSprints && mayEditTasks && <button disabled={busy || sprint.status === 'COMPLETED'} onClick={() => void assign(task, true)}>Planifier →</button>}</article>)}{!backlog.length && <p className="scrum-empty">Le backlog est vide.</p>}</section>
+          <section><header><div><h4>{sprint.status === 'ACTIVE' ? 'Sprint en cours' : 'Tâches du sprint'}</h4><small>{sprintTasks.length} tâches engagées</small></div></header>{sprintTasks.map(task => <article className="scrum-task-card" key={task.id}><strong>{task.name}</strong>{mayEditTasks ? <select aria-label={`Statut de ${task.name}`} value={task.status} disabled={busy || sprint.status === 'COMPLETED'} onChange={event => void setTaskStatus(task, event.target.value as TaskStatus)}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : <span>{statusLabels[task.status]}</span>}{mayManageResources && <button disabled={busy} onClick={() => onResources(task.id)}>Ressources</button>}{mayManageSprints && mayEditTasks && <button disabled={busy || sprint.status === 'COMPLETED'} onClick={() => void assign(task, false)}>← Backlog</button>}</article>)}{!sprintTasks.length && <p className="scrum-empty">Ajoutez des tâches depuis le backlog pour planifier le sprint.</p>}</section></div>
       </> : !creating && <div className="empty-state">Créez ou sélectionnez un sprint pour organiser son backlog.</div>}
     </>}
   </section>

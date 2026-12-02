@@ -17,7 +17,9 @@ import com.workspan.workspanbackend.repository.TaskRepository;
 import com.workspan.workspanbackend.repository.TaskCommentRepository;
 import com.workspan.workspanbackend.repository.TaskResourceAllocationRepository;
 import com.workspan.workspanbackend.repository.TaskDurationRequestRepository;
+import com.workspan.workspanbackend.repository.TaskCompletionNotificationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -44,16 +46,21 @@ public class TaskService {
     private final TaskCommentRepository comments;
     private final TaskAttachmentService attachments;
     private final TaskDurationRequestRepository durationRequests;
+    private final ApplicationEventPublisher events;
+    private final TaskCompletionNotificationRepository completionNotifications;
 
     public TaskService(TaskRepository tasks, ProjectRepository projects, TaskResourceAllocationRepository taskResourceAllocations,
                        TaskResourceService taskResourceService, TaskDependencyRepository dependencies, ProjectScheduleSync projectScheduleSync,
                        TaskCommentRepository comments, TaskAttachmentService attachments,
-                       TaskDurationRequestRepository durationRequests) {
+                       TaskDurationRequestRepository durationRequests, ApplicationEventPublisher events,
+                       TaskCompletionNotificationRepository completionNotifications) {
         this.tasks = tasks; this.projects = projects; this.taskResourceAllocations = taskResourceAllocations;
         this.taskResourceService = taskResourceService; this.dependencies = dependencies; this.projectScheduleSync = projectScheduleSync;
         this.comments = comments;
         this.attachments = attachments;
         this.durationRequests = durationRequests;
+        this.events = events;
+        this.completionNotifications = completionNotifications;
     }
 
     public List<TaskResponse> findAll(UUID organizationId) {
@@ -81,6 +88,7 @@ public class TaskService {
     public TaskResponse update(UUID id, UUID organizationId, TaskRequest request) {
         Task task = requireTask(id, organizationId);
         Project previousProject = task.getProject();
+        boolean completedNow = task.getStatus() != TaskStatus.DONE && request.status() == TaskStatus.DONE;
         Project targetProject = requireProject(request.projectId(), organizationId);
         boolean moving = !previousProject.getId().equals(targetProject.getId());
         if (moving && dependencies.existsByPredecessorTaskIdOrSuccessorTaskId(task.getId(), task.getId()))
@@ -97,6 +105,7 @@ public class TaskService {
         task.setEstimatePoints(request.estimatePoints()); task.setEstimateHours(request.estimateHours()); task.setDueDate(request.dueDate());
         schedule.applyTo(task);
         Task saved = tasks.save(task);
+        if (completedNow) events.publishEvent(new TaskCompletedEvent(saved.getId(), UUID.randomUUID()));
         projectScheduleSync.refreshActualDates(targetProject);
         if (moving) projectScheduleSync.refreshActualDates(previousProject);
         return response(saved);
@@ -136,6 +145,7 @@ public class TaskService {
         dependencies.deleteAllInvolvingTask(task.getId());
         comments.deleteAllByTaskId(task.getId());
         durationRequests.deleteAllByTaskId(task.getId());
+        completionNotifications.deleteAllByTaskId(task.getId());
         attachments.deleteAllForTask(task.getId(), organizationId);
         taskResourceAllocations.deleteAllByTaskId(task.getId());
         tasks.delete(task);
@@ -208,4 +218,5 @@ public class TaskService {
             task.setProgress(progress);
         }
     }
+
 }

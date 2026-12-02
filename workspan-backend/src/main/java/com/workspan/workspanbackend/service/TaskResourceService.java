@@ -7,10 +7,12 @@ import com.workspan.workspanbackend.exception.NotFoundException;
 import com.workspan.workspanbackend.dto.TaskResourceAllocationRequest;
 import com.workspan.workspanbackend.dto.TaskResourceAllocationResponse;
 import com.workspan.workspanbackend.dto.TaskResourceOptionResponse;
+import com.workspan.workspanbackend.dto.ProjectResourceAllocationRequest;
 import com.workspan.workspanbackend.entity.*;
 import com.workspan.workspanbackend.repository.ProjectResourceAllocationRepository;
 import com.workspan.workspanbackend.repository.TaskRepository;
 import com.workspan.workspanbackend.repository.TaskResourceAllocationRepository;
+import com.workspan.workspanbackend.repository.ResourceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Map;
@@ -25,10 +27,14 @@ public class TaskResourceService {
     private final TaskRepository tasks;
     private final ProjectResourceAllocationRepository projectAllocations;
     private final TaskResourceAllocationRepository taskAllocations;
+    private final ResourceRepository resources;
+    private final ProjectResourceService projectResourceService;
 
     public TaskResourceService(TaskRepository tasks, ProjectResourceAllocationRepository projectAllocations,
-                               TaskResourceAllocationRepository taskAllocations) {
+                               TaskResourceAllocationRepository taskAllocations, ResourceRepository resources,
+                               ProjectResourceService projectResourceService) {
         this.tasks = tasks; this.projectAllocations = projectAllocations; this.taskAllocations = taskAllocations;
+        this.resources = resources; this.projectResourceService = projectResourceService;
     }
 
     public List<TaskResourceAllocationResponse> findAssigned(UUID taskId, UUID organizationId) {
@@ -39,22 +45,29 @@ public class TaskResourceService {
 
     public List<TaskResourceOptionResponse> findPool(UUID taskId, UUID organizationId) {
         Task task = requireTask(taskId, organizationId); Window requested = window(task);
-        return projectAllocations.findAllByProjectIdOrderByResourceTypeAscResourceNameAsc(task.getProject().getId()).stream().map(projectAllocation -> {
-            Resource resource = projectAllocation.getResource();
-            List<TaskResourceAllocation> overlapping = taskAllocations.findAllByProjectResourceAllocationId(projectAllocation.getId()).stream()
+        Window projectWindow = new Window(ScheduleDates.projectStart(task.getProject()), ScheduleDates.projectEnd(task.getProject()));
+        return resources.findAllBySpaceIdOrderByTypeAscNameAsc(task.getProject().getSpace().getId()).stream().map(resource -> {
+            ProjectResourceAllocation projectAllocation = projectAllocations.findByProjectIdAndResourceId(task.getProject().getId(), resource.getId()).orElse(null);
+            List<TaskResourceAllocation> existing = projectAllocation == null ? List.of() : taskAllocations.findAllByProjectResourceAllocationId(projectAllocation.getId());
+            List<TaskResourceAllocation> overlapping = existing.stream()
                     .filter(item -> !item.getTask().getId().equals(taskId) && item.getTask().getStatus() != TaskStatus.DONE && overlaps(requested, window(item.getTask()))).toList();
-            boolean alreadyAssigned = taskAllocations.findByTaskIdAndProjectResourceAllocationId(taskId, projectAllocation.getId()).isPresent();
+            boolean alreadyAssigned = projectAllocation != null && taskAllocations.findByTaskIdAndProjectResourceAllocationId(taskId, projectAllocation.getId()).isPresent();
             Integer quantity = null;
-            if (resource instanceof HumanResource) quantity = Math.max(0, 100 - humanPeakLoad(resource, requested, taskId));
-            else if (resource instanceof EquipmentResource)
-                quantity = Math.max(0, (projectAllocation.getAllocatedQuantity() == null ? 0 : projectAllocation.getAllocatedQuantity())
-                        - overlapping.stream().mapToInt(item -> item.getAllocatedQuantity() == null ? 0 : item.getAllocatedQuantity()).sum());
-            BigDecimal amount = resource instanceof BudgetResource ? (projectAllocation.getAllocatedAmount() == null ? BigDecimal.ZERO : projectAllocation.getAllocatedAmount())
-                    .subtract(taskAllocations.findAllByProjectResourceAllocationId(projectAllocation.getId()).stream()
+            if (resource instanceof HumanResource) quantity = projectAllocation == null ? 100 : Math.max(0, 100 - humanPeakLoad(resource, requested, taskId));
+            else if (resource instanceof EquipmentResource equipment)
+                quantity = projectAllocation == null
+                        ? Math.max(0, equipment.getQuantity() - (int) projectAllocations.findAllByResourceId(resource.getId()).stream()
+                                .filter(item -> overlaps(projectWindow, new Window(ScheduleDates.projectStart(item.getProject()), ScheduleDates.projectEnd(item.getProject()))))
+                                .mapToLong(item -> item.getAllocatedQuantity() == null ? 0 : item.getAllocatedQuantity()).sum())
+                        : Math.max(0, (projectAllocation.getAllocatedQuantity() == null ? 0 : projectAllocation.getAllocatedQuantity())
+                                - overlapping.stream().mapToInt(item -> item.getAllocatedQuantity() == null ? 0 : item.getAllocatedQuantity()).sum());
+            BigDecimal amount = resource instanceof BudgetResource budget ? (projectAllocation == null ? budget.getRemaining() : projectAllocation.getAllocatedAmount() == null ? BigDecimal.ZERO : projectAllocation.getAllocatedAmount())
+                    .subtract(existing.stream()
                             .filter(item -> !item.getTask().getId().equals(taskId))
-                            .map(item -> item.getAllocatedAmount() == null ? BigDecimal.ZERO : item.getAllocatedAmount()).reduce(BigDecimal.ZERO, BigDecimal::add)).max(BigDecimal.ZERO) : null;
+                            .map(item -> item.getAllocatedAmount() == null ? BigDecimal.ZERO : item.getAllocatedAmount()).reduce(BigDecimal.ZERO, BigDecimal::add))
+                    .subtract(projectAllocation == null ? projectAllocations.sumAllocatedAmount(resource.getId()) : BigDecimal.ZERO).max(BigDecimal.ZERO) : null;
             String currency = resource instanceof BudgetResource budget ? budget.getCurrency() : null;
-            return new TaskResourceOptionResponse(resource.getId(), resource.getName(), resource.getType(), quantity, amount, currency, alreadyAssigned);
+            return new TaskResourceOptionResponse(resource.getId(), resource.getName(), resource.getType(), quantity, amount, currency, resource.getStatus(), alreadyAssigned, projectAllocation != null);
         }).toList();
     }
 
@@ -91,9 +104,17 @@ public class TaskResourceService {
     public TaskResourceAllocationResponse assign(UUID taskId, UUID organizationId, TaskResourceAllocationRequest request) {
         Task task = requireTask(taskId, organizationId);
         if (task.getStatus() == TaskStatus.DONE) throw new ConflictException(ErrorCode.TASK_COMPLETED_RESOURCE_LOCKED);
-        ProjectResourceAllocation projectAllocation = projectAllocations.findByProjectIdAndResourceId(task.getProject().getId(), request.resourceId())
-                .orElseThrow(() -> new BadRequestException(ErrorCode.RESOURCE_NOT_IN_PROJECT_POOL));
-        Resource resource = projectAllocation.getResource();
+        // Serialize budget reservations for the same space resource so simultaneous assignments cannot overspend it.
+        Resource lockedResource = resources.findForAllocation(request.resourceId(), organizationId)
+                .orElseThrow(() -> new NotFoundException(ErrorCode.RESOURCE_NOT_FOUND));
+        ProjectResourceAllocation projectAllocation = projectAllocations.findByProjectIdAndResourceId(task.getProject().getId(), request.resourceId()).orElse(null);
+        if (projectAllocation == null) {
+            projectResourceService.assign(task.getProject().getId(), organizationId,
+                    new ProjectResourceAllocationRequest(request.resourceId(), request.quantity(), request.amount()));
+            projectAllocation = projectAllocations.findByProjectIdAndResourceId(task.getProject().getId(), request.resourceId())
+                    .orElseThrow(() -> new BadRequestException(ErrorCode.RESOURCE_NOT_IN_PROJECT_POOL));
+        }
+        Resource resource = lockedResource;
         if (!"AVAILABLE".equalsIgnoreCase(resource.getStatus())) throw new ConflictException(ErrorCode.RESOURCE_UNAVAILABLE);
         if (taskAllocations.findByTaskIdAndProjectResourceAllocationId(taskId, projectAllocation.getId()).isPresent())
             throw new ConflictException(ErrorCode.RESOURCE_ALREADY_ON_TASK);

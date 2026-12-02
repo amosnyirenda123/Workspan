@@ -39,6 +39,7 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
   const [filtersLoaded, setFiltersLoaded] = useState(false)
   const filterStorageKey = access ? `workspan:task-filters:${access.organizationId}:${access.userId}` : ''
   const [selectedViewMode, setViewMode] = useState<TaskViewMode>('LIST')
+  const [selectedProjectId, setSelectedProjectId] = useState('')
   const [showTaskForm, setShowTaskForm] = useState(false)
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null)
@@ -115,13 +116,20 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
   const selectedViewAvailable = selectedViewMode === 'LIST' ? canViewList : selectedViewMode === 'KANBAN' ? canViewKanban : canViewScrum
   const viewMode: TaskViewMode = selectedViewAvailable ? selectedViewMode
     : canViewList ? 'LIST' : canViewKanban ? 'KANBAN' : canViewScrum ? 'SCRUM' : selectedViewMode
+  const projectPermission = viewMode === 'KANBAN' ? 'task.view.kanban' : viewMode === 'SCRUM' ? 'task.view.scrum' : null
+  const visibleProjects = projects.filter(project => projectPermission
+    ? canProject(access, project.id, project.spaceId, projectPermission)
+    : listPermissionKeys.some(key => canProject(access, project.id, project.spaceId, key)))
+  useEffect(() => {
+    if (!visibleProjects.some(project => project.id === selectedProjectId)) setSelectedProjectId(visibleProjects[0]?.id ?? '')
+  }, [visibleProjects, selectedProjectId])
   const canViewTask = (task: Task, mode = viewMode) => {
     const project = projects.find(item => item.id === task.projectId)
     if (!project) return false
     const keys = mode === 'KANBAN' ? ['task.view.kanban'] : mode === 'SCRUM' ? ['task.view.scrum'] : listPermissionKeys
     return keys.some(key => canProject(access, project.id, project.spaceId, key))
   }
-  const tasksForView = tasks.filter(task => canViewTask(task))
+  const tasksForView = tasks.filter(task => task.projectId === selectedProjectId && canViewTask(task))
     .filter(task => priorityFilter === 'ALL' || task.priority === priorityFilter)
     .filter(task => statusFilter === 'ALL' || task.status === statusFilter)
 
@@ -155,13 +163,15 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
       {(task.baselineStart || task.baselineEnd) && <small className="task-card-dates">Planifié : {formatDate(task.baselineStart) ?? '—'} → {formatDate(task.baselineEnd) ?? '—'}</small>}
       <button type="button" className="task-card-edit" onClick={() => setAttachmentsTaskId(task.id)}>Pièces jointes</button>
       <button type="button" className="task-card-edit" onClick={() => setDurationTaskId(task.id)}>Prolongation</button>
+      {canManageResources(task) && <button type="button" className="task-card-edit" onClick={() => setResourcesTaskId(task.id)}>Ressources</button>}
       {canComment(task) && <button type="button" className="task-card-edit" onClick={() => setCommentsTaskId(task.id)}>Discussion</button>}
       {canEdit(task) && <div className="task-board-card-actions"><button type="button" className="task-card-edit" disabled={saving} onClick={() => edit(task)}>Modifier</button><select className="task-card-status-select" aria-label={`Changer le statut de ${task.name}`} disabled={saving} value={task.status} onChange={event => void changeTaskStatus(task, event.target.value as TaskStatus)}>{statusOrder.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select>{viewMode === 'SCRUM' && task.status === 'TODO' && <button type="button" className="task-card-start" disabled={saving} onClick={() => void changeTaskStatus(task, 'STARTED')}>Ajouter au sprint</button>}</div>}
     </article>
   }
 
   return <div className="crud-layout">
-    <header className="task-workspace-header"><div className="task-workspace-title"><span className="task-workspace-eyebrow">ESPACE DE TRAVAIL</span><h2>Tâches</h2><p>Organisez le travail et suivez son avancement.</p></div><div className="task-workspace-tools">{taskViews.some(view => view.enabled) && <div className="task-view-tabs" role="tablist" aria-label="Vues des tâches">{taskViews.filter(view => view.enabled).map(view => <button key={view.id} type="button" role="tab" aria-selected={viewMode === view.id} className={viewMode === view.id ? 'active' : ''} onClick={() => setViewMode(view.id)}><span aria-hidden="true">{view.id === 'LIST' ? '☷' : view.id === 'KANBAN' ? '▥' : '◫'}</span>{view.label}</button>)}</div>}{showForm && <button type="button" className="task-create-button" onClick={() => { setEditingId(null); setForm({ ...emptyForm, projectId: projects.find(project => canCreate(project.id))?.id ?? '' }); setShowTaskForm(true); setError('') }}>＋ Nouvelle tâche</button>}</div></header>
+    <header className="task-workspace-header"><div className="task-workspace-title"><span className="task-workspace-eyebrow">ESPACE DE TRAVAIL</span><h2>Tâches</h2><p>Organisez le travail et suivez son avancement.</p></div><div className="task-workspace-tools">{taskViews.some(view => view.enabled) && <div className="task-view-tabs" role="tablist" aria-label="Vues des tâches">{taskViews.filter(view => view.enabled).map(view => <button key={view.id} type="button" role="tab" aria-selected={viewMode === view.id} className={viewMode === view.id ? 'active' : ''} onClick={() => setViewMode(view.id)}><span aria-hidden="true">{view.id === 'LIST' ? '☷' : view.id === 'KANBAN' ? '▥' : '◫'}</span>{view.label}</button>)}</div>}{showForm && <button type="button" className="task-create-button" onClick={() => { setEditingId(null); setForm({ ...emptyForm, projectId: canCreate(selectedProjectId) ? selectedProjectId : projects.find(project => canCreate(project.id))?.id ?? '' }); setShowTaskForm(true); setError('') }}>＋ Nouvelle tâche</button>}</div></header>
+    <div className="task-project-toolbar"><label htmlFor="task-view-project">Projet affiché</label><select id="task-view-project" value={selectedProjectId} onChange={event => setSelectedProjectId(event.target.value)}><option value="">Choisir un projet</option>{visibleProjects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select><span>{visibleProjects.find(project => project.id === selectedProjectId)?.name ?? 'Sélectionnez un projet pour afficher ses tâches'}</span></div>
     <div className="task-filter-toolbar" aria-label="Filtres des tâches">
       <label>Priorité<select value={priorityFilter} onChange={event => { setPriorityFilter(event.target.value as 'ALL' | TaskPriority); setActiveFilterId('') }}><option value="ALL">Toutes</option><option value="LOW">Basse</option><option value="NORMAL">Normale</option><option value="HIGH">Haute</option><option value="URGENT">Urgente</option></select></label>
       <label>Statut<select value={statusFilter} onChange={event => { setStatusFilter(event.target.value as 'ALL' | TaskStatus); setActiveFilterId('') }}><option value="ALL">Tous</option>{statusOrder.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
@@ -196,7 +206,7 @@ export function TasksManager({ onChange, access }: { onChange: () => void; acces
     {viewMode === 'KANBAN' && canViewKanban && <section className="task-board task-kanban-board" aria-label="Tableau Kanban">
       {loading ? <div className="empty-state">Chargement...</div> : statusOrder.map(status => { const columnTasks = tasksForView.filter(task => task.status === status); return <section className={`task-board-column task-column-${status.toLowerCase()} ${dragOverStatus === status ? 'task-column-over' : ''}`} key={status} onDragOver={event => { if (draggedTaskId) { event.preventDefault(); setDragOverStatus(status) } }} onDragLeave={() => setDragOverStatus(current => current === status ? null : current)} onDrop={event => { event.preventDefault(); const task = tasks.find(item => item.id === draggedTaskId); setDraggedTaskId(null); setDragOverStatus(null); if (task) void changeTaskStatus(task, status) }}><header><div><span className="task-column-dot"/><strong>{statusLabels[status]}</strong></div><span>{columnTasks.length}</span></header><div className="task-column-cards">{columnTasks.length ? columnTasks.map(renderBoardCard) : <p className="task-board-empty">Déposez une tâche ici</p>}</div></section> })}
     </section>}
-    {viewMode === 'SCRUM' && canViewScrum && <ScrumPlanning projects={projects} tasks={tasks.filter(task => canViewTask(task, 'SCRUM'))} access={access} onTasksChanged={() => { void taskService.list().then(setTasks).catch(cause => setError(getApiErrorMessage(cause, 'Impossible de recharger les tâches.'))); onChange() }} />}
+    {viewMode === 'SCRUM' && canViewScrum && <ScrumPlanning projects={visibleProjects} tasks={tasksForView} access={access} selectedProjectId={selectedProjectId} onResources={setResourcesTaskId} onTasksChanged={() => { void taskService.list().then(setTasks).catch(cause => setError(getApiErrorMessage(cause, 'Impossible de recharger les tâches.'))); onChange() }} />}
     {attachmentsTaskId && tasks.find(task => task.id === attachmentsTaskId && canViewTask(task)) && <TaskAttachmentsPanel task={tasks.find(task => task.id === attachmentsTaskId)!} canManage={canManageAttachments(tasks.find(task => task.id === attachmentsTaskId)!)} onClose={() => setAttachmentsTaskId(null)} />}
     {durationTaskId && tasks.find(task => task.id === durationTaskId && canViewTask(task)) && <TaskDurationRequestsPanel task={tasks.find(task => task.id === durationTaskId)!} canReview={canEdit(tasks.find(task => task.id === durationTaskId)!)} onClose={() => setDurationTaskId(null)} onChanged={() => { void taskService.list().then(setTasks); onChange() }} />}
     {commentsTaskId && tasks.find(task => task.id === commentsTaskId && canComment(task)) && <TaskCommentsPanel task={tasks.find(task => task.id === commentsTaskId)!} canComment={canComment(tasks.find(task => task.id === commentsTaskId)!)} onClose={() => setCommentsTaskId(null)} />}
